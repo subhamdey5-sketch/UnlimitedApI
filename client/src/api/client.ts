@@ -20,18 +20,46 @@ export interface ApiErrorShape {
 
 let cachedCsrfToken: string | null = null;
 
+const HTML_RETRY_DELAY_MS = 2500;
+const MAX_HTML_RETRIES = 3;
+
+function isHtmlPayload(text: string): boolean {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html') || trimmed.startsWith('<');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function fetchWithColdStartRetry(input: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; attempt <= MAX_HTML_RETRIES; attempt += 1) {
+    const res = await fetch(input, init);
+    const headers = res.headers as Headers | undefined;
+    const contentType = headers ? (headers.get('content-type') ?? '') : '';
+    if (contentType.includes('text/html') && attempt < MAX_HTML_RETRIES) {
+      await sleep(HTML_RETRY_DELAY_MS);
+      continue;
+    }
+    return res;
+  }
+  return fetch(input, init);
+}
+
 async function ensureCsrfToken(): Promise<string> {
   if (cachedCsrfToken) {
     return cachedCsrfToken;
   }
-  const res = await fetch(apiUrl('/api/auth/csrf'), {
+  const res = await fetchWithColdStartRetry(apiUrl('/api/auth/csrf'), {
     method: 'GET',
     credentials: 'include',
   });
   if (!res.ok) {
     throw new Error('Could not obtain CSRF token.');
   }
-  const data = (await res.json()) as { csrfToken: string };
+  const data = await parseJsonResponse<{ csrfToken: string }>(res);
   cachedCsrfToken = data.csrfToken;
   return data.csrfToken;
 }
@@ -58,7 +86,7 @@ export async function apiRequest<T>(
     headers['X-CSRF-Token'] = await ensureCsrfToken();
   }
 
-  const res = await fetch(apiUrl(path), {
+  const res = await fetchWithColdStartRetry(apiUrl(path), {
     method,
     credentials: 'include',
     headers,
@@ -69,7 +97,7 @@ export async function apiRequest<T>(
     // Refresh CSRF token once if cookie expired/rotated
     clearCachedCsrfToken();
     headers['X-CSRF-Token'] = await ensureCsrfToken();
-    const retry = await fetch(apiUrl(path), {
+    const retry = await fetchWithColdStartRetry(apiUrl(path), {
       method,
       credentials: 'include',
       headers,
@@ -83,7 +111,19 @@ export async function apiRequest<T>(
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const text = await res.text();
-  const data = text ? (JSON.parse(text) as unknown) : {};
+  if (isHtmlPayload(text)) {
+    throw new Error(
+      'Backend server is waking up on Render. Please wait a few seconds and try again.',
+    );
+  }
+  let data: unknown = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as unknown;
+    } catch {
+      throw new Error(`Unexpected response from server (HTTP ${String(res.status)}).`);
+    }
+  }
   if (
     data !== null &&
     typeof data === 'object' &&
