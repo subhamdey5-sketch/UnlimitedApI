@@ -2,10 +2,11 @@ services:
   - type: web
     name: pr-review-copilot-api
     runtime: node
+    plan: free
     rootDir: server
-    plan: starter
-    buildCommand: npm ci && npx prisma generate && npm run build
-    preDeployCommand: npx prisma migrate deploy
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci && npx prisma generate && npm run build && npx prisma migrate deploy
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -14,7 +15,7 @@ services:
       - key: NPM_CONFIG_PRODUCTION
         value: 'false'
       - key: COOKIE_SAME_SITE
-        value: none
+        value: strict
       - key: COOKIE_SECURE
         value: 'true'
       - key: DAILY_GEMINI_CALL_CAP

@@ -60,8 +60,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Validate environment configuration
+        run: npm run check:env
+
       - name: Apply Prisma migrations to test Postgres
-        run: npx --workspace=server prisma migrate deploy
+        run: npm run db:deploy
 
       - name: Verify Postgres Row Level Security on all public tables
         run: npm run check:rls

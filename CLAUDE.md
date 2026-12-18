@@ -12,7 +12,7 @@ without explicit user approval.
 - Frontend: React + Vite + React Router + Tailwind
 - Backend: Node + Express + Zod
 - DB: Supabase Postgres (Mumbai `ap-south-1`) with Prisma migrations via `DATABASE_URL` (Transaction pooler, port `6543`) and `DIRECT_URL` (port `5432`) — no `@supabase/supabase-js`, Supabase Auth, or Supabase Storage; all `public` tables have Postgres RLS enabled with zero policies
-- Auth: own JWT in httpOnly cookies + bcrypt (cost 12) (`SameSite=None; Secure` + double-submit CSRF + strict `CLIENT_ORIGIN` CORS in cross-domain production)
+- Auth: own JWT in httpOnly cookies + bcrypt (cost 12) (`SameSite=Strict; Secure` behind Vercel `/api/*` rewrite proxy + double-submit CSRF + strict `CLIENT_ORIGIN` CORS)
 - Agent: @google/adk with Gemini; key only in backend .env
 - Hosting: Vercel (`/client`), Render Web Service (`/server`)
 
@@ -43,18 +43,20 @@ Google ADK for JavaScript (`@google/adk`) is new. Do NOT guess its API. Follow t
 
 ## Commands
 
+- `npm run dev` — run Express backend and Vite React frontend together (`concurrently`)
 - `npm run dev:server` — run Express API with `tsx watch`
 - `npm run dev:client` — run Vite React dev server (proxies `/api` to `:4000`)
-- `npm run typecheck` — run TypeScript strict checks across `server` and `client`
+- `npm run typecheck` — run TypeScript strict checks across `server`, `client`, and `e2e`
 - `npm run lint` — run ESLint across the workspace
 - `npm run format:check` — check Prettier formatting
 - `npm test` — run Vitest suites across `server` and `client`
 - `npm run build` — compile `server` and build `client` bundle
-- `npm --workspace=server run prisma:generate` — generate Prisma Client
-- `npm --workspace=server run prisma:migrate` — run Prisma migrations
-- `npm --workspace=server run prisma:seed` — seed 2 isolated users (`alice@example.com`, `bob@example.com`)
-- `npm --workspace=server run prisma:migrate:deploy` — apply Prisma migrations in production
+- `npm run db:migrate` — run `prisma migrate dev` in `server`
+- `npm run db:deploy` — apply Prisma migrations in production (`prisma migrate deploy`)
+- `npm run db:seed` — seed 2 isolated users (`alice@example.com`, `bob@example.com`)
+- `npm run check:env` — validate backend environment variables loudly via Zod without printing secrets
 - `npm run check:rls` — verify every `public` table has Postgres RLS enabled with zero policies
+- `npm run smoke` — run API smoke tests against a local or deployed base URL
 
 ## Notes & Running Log
 
