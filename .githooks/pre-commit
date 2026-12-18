@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+
+if command -v gitleaks >/dev/null 2>&1; then
+  exec gitleaks protect --staged --config=.gitleaks.toml --verbose --redact
+elif command -v pre-commit >/dev/null 2>&1; then
+  exec pre-commit run gitleaks
+else
+  echo "ERROR: gitleaks is required for pre-commit secret scanning. Install gitleaks before committing." >&2
+  exit 1
+fi

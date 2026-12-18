@@ -1,0 +1,19 @@
+title = "Gitleaks Config for PR Review Copilot"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documented placeholder examples and synthetic test constants only"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''^docs/''',
+  '''^server/tests/''',
+  '''^e2e/''',
+]
+regexes = [
+  '''replace-with-your-gemini-api-key''',
+  '''replace-with-at-least-32-chars''',
+  '''0000000000000000000000000000000000000000000000000000000000000000''',
+  '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+]

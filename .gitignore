@@ -1,0 +1,36 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Environment & secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+client/.env
+client/.env.*
+!client/.env.example
+
+# Logs, editor state, local databases & uploads
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.sqlite
+*.sqlite3
+*.db
+uploads/
+tmp/
+
+# Prisma generated client
+server/src/generated/
