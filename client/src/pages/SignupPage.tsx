@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
-import { apiUrl } from '../api/url';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { PasswordInput } from '../components/PasswordInput';
 
 export function SignupPage() {
@@ -68,15 +68,11 @@ export function SignupPage() {
         ) : (
           <>
             <div className="mt-5">
-              <a
-                href={apiUrl('/api/auth/google')}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50"
-              >
-                <span aria-hidden="true" className="font-bold text-indigo-600">
-                  G
-                </span>
-                Sign in with Google
-              </a>
+              <GoogleSignInButton
+                onError={(msg) => {
+                  setError(msg || null);
+                }}
+              />
               <div className="my-4 flex items-center gap-3 text-xs uppercase text-slate-400">
                 <span className="h-px flex-1 bg-slate-200" />
                 <span>or</span>

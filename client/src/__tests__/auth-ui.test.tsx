@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { CookieBanner } from '../components/CookieBanner';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { AuthProvider } from '../context/AuthContext';
 import { LoginPage } from '../pages/LoginPage';
 import { PrivacyPage } from '../pages/PrivacyPage';
@@ -108,5 +109,39 @@ describe('Auth, Cookie Banner, and Legal UI', () => {
     expect(screen.getByText(/google gemini api/i)).toBeInTheDocument();
     expect(screen.getByText(/dpdp\)? act 2023/i)).toBeInTheDocument();
     expect(screen.getAllByText(/30 days/i).length).toBeGreaterThan(0);
+  });
+
+  it('waits for backend JSON /api/health before redirecting to Google Sign-In', async () => {
+    const assignMock = vi.fn();
+    vi.stubGlobal('location', { assign: assignMock });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/html' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<GoogleSignInButton />);
+    const link = screen.getByRole('link', { name: /sign in with google/i });
+    fireEvent.click(link);
+
+    await waitFor(
+      () => {
+        expect(assignMock).toHaveBeenCalledWith('/api/auth/google');
+      },
+      { timeout: 5000 },
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/health',
+      expect.objectContaining({ method: 'GET' }),
+    );
+
+    vi.unstubAllGlobals();
   });
 });
