@@ -14,6 +14,7 @@ import { DailyGeminiQuota } from './lib/quota.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { createAccountRouter } from './routes/account.routes.js';
+import { createAssistantRouter } from './routes/assistant.routes.js';
 import { createAuthRouter, type GoogleCodeExchanger } from './routes/auth.routes.js';
 import { createCtoRouter } from './routes/cto.routes.js';
 import { createFindingsRouter } from './routes/findings.routes.js';
@@ -125,6 +126,7 @@ export function createApp({
     }),
   );
   app.use('/api/account', createAccountRouter(accountService, env.JWT_SECRET, cookiePolicy));
+  app.use('/api/assistant', createAssistantRouter({ env, dailyQuota: resolvedQuota, model }));
   app.use('/api/github', createGitHubRouter(githubService, env.JWT_SECRET));
   app.use('/api/findings', createFindingsRouter(db, env.JWT_SECRET));
   app.use('/api/reviews', createReviewsRouter(db, env.JWT_SECRET));

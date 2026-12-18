@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { CookieBanner } from './CookieBanner';
+import { TinyAssistantWidget } from './TinyAssistantWidget';
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -101,6 +102,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </footer>
 
       <CookieBanner />
+      <TinyAssistantWidget />
     </div>
   );
 }
