@@ -15,8 +15,8 @@ export function TermsPage() {
       <section className="space-y-2 text-sm text-slate-700">
         <h2 className="text-lg font-semibold text-slate-900">1. What this service does</h2>
         <p>
-          Webplanner is a student hackathon developer tool that analyzes GitHub Pull Requests
-          or uploaded code files using Google Gemini and displays review findings with file and line
+          Webplanner is a student hackathon developer tool that analyzes GitHub Pull Requests or
+          uploaded code files using Google Gemini and displays review findings with file and line
           evidence. Nothing is ever posted to GitHub unless you explicitly approve it.
         </p>
       </section>

@@ -56,7 +56,9 @@ describe('Google OAuth & Customized Forgot-Password Email', () => {
     expect(state.length).toBeGreaterThan(10);
 
     // Mismatched state is rejected cleanly (separate request without matching state cookie)
-    const badStateRes = await request(app).get('/api/auth/google/callback?code=ok&state=wrong-state');
+    const badStateRes = await request(app).get(
+      '/api/auth/google/callback?code=ok&state=wrong-state',
+    );
     expect(badStateRes.status).toBe(302);
     expect(badStateRes.headers['location']).toContain('/login?oauth_error=');
 
