@@ -1,4 +1,4 @@
-# PR Review Copilot
+# Webplanner
 
 > An AI-assisted GitHub Pull Request & code review workspace powered by **Google ADK (`@google/adk`)** and **Gemini**, featuring live Server-Sent Events (SSE) execution traces (with automatic 1.5s polling fallback), server-verified file/line evidence, and a strict human-in-the-loop approval gate before anything writes to GitHub.
 
@@ -14,13 +14,13 @@ Solo builders and small engineering teams often ship subtle bugs, security flaws
 
 ## Solution Overview
 
-**PR Review Copilot** provides two integrated AI workspaces for single-user developer accounts:
+**Webplanner** provides two integrated AI workspaces for single-user developer accounts:
 
 1. **AI CTO Chat & Team Workstream Orchestrator (`/cto` and `/cto/:id`):**
    - Describe any engineering goal, product spec, or bug in the **AI CTO Chat Box** (optionally attaching a GitHub PR URL or uploaded files).
    - An `@google/adk` `LlmAgent` (`InMemoryRunner`) calls `create_cto_roadmap` and `assign_workstream` to divide the problem cleanly across **7 engineering workstreams**: **Frontend**, **Backend**, **Database**, **API Keys & Secrets**, **Testing**, **Deployment & Versioning**, and **Bugs & Risks**.
    - Live SSE trace + chat stream (with automatic `1.5s` polling fallback), interactive follow-up chat, per-section **Approve / Mark Done / Reject** controls, Markdown plan export, and a live **Team Progress Pie Chart** (`WorkstreamProgressChart`).
-2. **PR Review Copilot (`/dashboard` and `/runs/:id`):**
+2. **Webplanner PR Review (`/dashboard` and `/runs/:id`):**
    - **Submit a GitHub PR URL or upload files** (up to 10 UTF-8 source files, 200 KB each, allowlisted extensions) from `/dashboard`.
    - **Watch the agent trace live** on `/runs/:id` as an `@google/adk` `LlmAgent` executed via `InMemoryRunner` streams `plan`, `tool_call`, `observation`, `error`, and `final` steps over SSE—automatically falling back to polling `GET /api/runs/:id/steps?after=<seq>` every `1.5s` if a proxy buffers or drops the stream.
    - **Inspect verified evidence:** Every finding proposed by the agent is verified server-side against the actual workspace files and line numbers, with the real snippet extracted directly from source lines.
