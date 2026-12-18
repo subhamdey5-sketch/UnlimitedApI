@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "npx prisma generate && npx tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "start:migrate": "prisma migrate deploy && node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
