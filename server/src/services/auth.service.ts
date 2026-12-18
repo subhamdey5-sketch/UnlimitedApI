@@ -16,6 +16,7 @@ import {
   verifyRefreshToken,
 } from '../lib/tokens.js';
 import { HttpError } from '../middleware/error.middleware.js';
+import { createAuthEmailDispatcher } from '../lib/mailer.js';
 import { recordAuditLog } from './audit.service.js';
 
 export const TERMS_VERSION = '2026-12-18';
@@ -62,18 +63,7 @@ export class AuthService {
   constructor(deps: AuthServiceDeps) {
     this.db = deps.db;
     this.env = deps.env;
-    this.onTokenGenerated =
-      deps.onTokenGenerated ??
-      ((payload) => {
-        if (this.env.NODE_ENV === 'development') {
-          const path =
-            payload.purpose === 'email_verification'
-              ? `/verify-email?token=${encodeURIComponent(payload.token)}`
-              : `/reset-password?token=${encodeURIComponent(payload.token)}`;
-          // Log only in local dev when no SMTP transport is configured
-          console.info(`[auth:${payload.purpose}] ${this.env.CLIENT_ORIGIN}${path}`);
-        }
-      });
+    this.onTokenGenerated = deps.onTokenGenerated ?? createAuthEmailDispatcher(deps.env);
   }
 
   async signup(input: {
@@ -172,6 +162,109 @@ export class AuthService {
     return {
       message:
         'If this email is eligible, a verification link has been sent. Tokens expire in 30 minutes.',
+    };
+  }
+
+  /**
+   * Authenticates or creates an account via verified Google OAuth profile and issues session tokens.
+   */
+  async loginOrSignupWithGoogle(input: {
+    email: string;
+    ipAddress: string;
+    userAgent: string;
+  }): Promise<SessionTokens> {
+    const email = normalizeEmail(input.email);
+    const now = new Date();
+    const existing = await this.db.user.findUnique({ where: { email } });
+
+    const familyId = crypto.randomUUID();
+    const tokenId = crypto.randomUUID();
+    const ipHash = hmacSha256(input.ipAddress, this.env.TOKEN_HASH_SECRET);
+    const userAgent = input.userAgent.slice(0, 512);
+
+    const passwordHash = existing ? undefined : await hashPassword(generateOpaqueToken());
+
+    const { user, refreshToken } = await this.db.$transaction(async (tx) => {
+      let targetUser = existing;
+      let auditAction: 'google_oauth_login' | 'google_oauth_signup' = 'google_oauth_login';
+
+      if (!targetUser) {
+        targetUser = await tx.user.create({
+          data: {
+            email,
+            passwordHash: passwordHash ?? '',
+            emailVerified: true,
+          },
+        });
+        auditAction = 'google_oauth_signup';
+
+        await tx.consent.createMany({
+          data: [
+            {
+              userId: targetUser.id,
+              type: 'terms',
+              version: TERMS_VERSION,
+              ipHash,
+              userAgent,
+            },
+            {
+              userId: targetUser.id,
+              type: 'privacy',
+              version: PRIVACY_VERSION,
+              ipHash,
+              userAgent,
+            },
+          ],
+        });
+      } else {
+        targetUser = await tx.user.update({
+          where: { id: targetUser.id },
+          data: {
+            emailVerified: true,
+            failedLogins: 0,
+            lockedUntil: null,
+          },
+        });
+      }
+
+      const rawRefreshToken = signRefreshToken(
+        targetUser.id,
+        familyId,
+        tokenId,
+        this.env.JWT_SECRET,
+      );
+      const refreshTokenHash = hmacSha256(rawRefreshToken, this.env.TOKEN_HASH_SECRET);
+      const refreshExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+
+      await tx.refreshToken.create({
+        data: {
+          id: tokenId,
+          userId: targetUser.id,
+          familyId,
+          tokenHash: refreshTokenHash,
+          expiresAt: refreshExpiresAt,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: targetUser.id,
+          action: auditAction,
+        },
+      });
+
+      return { user: targetUser, refreshToken: rawRefreshToken };
+    });
+
+    const accessToken = signAccessToken(user.id, this.env.JWT_SECRET);
+    return {
+      accessToken,
+      refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        emailVerified: user.emailVerified,
+      },
     };
   }
 

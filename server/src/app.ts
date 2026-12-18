@@ -14,7 +14,7 @@ import { DailyGeminiQuota } from './lib/quota.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { createAccountRouter } from './routes/account.routes.js';
-import { createAuthRouter } from './routes/auth.routes.js';
+import { createAuthRouter, type GoogleCodeExchanger } from './routes/auth.routes.js';
 import { createCtoRouter } from './routes/cto.routes.js';
 import { createFindingsRouter } from './routes/findings.routes.js';
 import { createGitHubRouter } from './routes/github.routes.js';
@@ -34,6 +34,7 @@ export interface CreateAppOptions {
   dailyQuota?: DailyGeminiQuota;
   streamManager?: RunStreamManager;
   ctoStreamManager?: CtoStreamManager;
+  exchangeGoogleCode?: GoogleCodeExchanger;
 }
 
 export function createApp({
@@ -45,6 +46,7 @@ export function createApp({
   dailyQuota,
   streamManager,
   ctoStreamManager,
+  exchangeGoogleCode,
 }: CreateAppOptions): express.Express {
   const app = express();
 
@@ -115,7 +117,13 @@ export function createApp({
   };
 
   app.use('/api', createHealthRouter(env, db));
-  app.use('/api/auth', createAuthRouter(authService, env.JWT_SECRET, cookiePolicy));
+  app.use(
+    '/api/auth',
+    createAuthRouter(authService, env.JWT_SECRET, cookiePolicy, {
+      env,
+      exchangeGoogleCode,
+    }),
+  );
   app.use('/api/account', createAccountRouter(accountService, env.JWT_SECRET, cookiePolicy));
   app.use('/api/github', createGitHubRouter(githubService, env.JWT_SECRET));
   app.use('/api/findings', createFindingsRouter(db, env.JWT_SECRET));

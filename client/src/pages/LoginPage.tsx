@@ -1,12 +1,15 @@
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest, type AuthUser } from '../api/client';
+import { apiUrl } from '../api/url';
 import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
   const { setUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const oauthError = searchParams.get('oauth_error');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,7 +41,33 @@ export function LoginPage() {
         Sign in to access your code reviews and findings.
       </p>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4" noValidate>
+      {oauthError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {oauthError}
+        </p>
+      ) : null}
+
+      <div className="mt-5">
+        <a
+          href={apiUrl('/api/auth/google')}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50"
+        >
+          <span aria-hidden="true" className="font-bold text-indigo-600">
+            G
+          </span>
+          Sign in with Google
+        </a>
+        <div className="my-4 flex items-center gap-3 text-xs uppercase text-slate-400">
+          <span className="h-px flex-1 bg-slate-200" />
+          <span>or</span>
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+      </div>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
         <div>
           <label htmlFor="login-email" className="block text-sm font-medium text-slate-800">
             Email address

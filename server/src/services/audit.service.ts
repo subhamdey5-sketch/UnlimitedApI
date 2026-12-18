@@ -22,7 +22,9 @@ export type AuditAction =
   | 'cto_workstream_pending'
   | 'cto_workstream_approved'
   | 'cto_workstream_rejected'
-  | 'cto_workstream_done';
+  | 'cto_workstream_done'
+  | 'google_oauth_login'
+  | 'google_oauth_signup';
 
 /**
  * Records an audit log entry containing ONLY userId and action (no personal data).

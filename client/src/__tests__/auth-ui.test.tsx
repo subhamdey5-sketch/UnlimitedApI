@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { CookieBanner } from '../components/CookieBanner';
+import { AuthProvider } from '../context/AuthContext';
+import { LoginPage } from '../pages/LoginPage';
 import { PrivacyPage } from '../pages/PrivacyPage';
 import { SignupPage } from '../pages/SignupPage';
 
@@ -33,6 +35,36 @@ describe('Auth, Cookie Banner, and Legal UI', () => {
 
     fireEvent.click(privacyBox);
     expect(submitBtn).toBeEnabled();
+    expect(screen.getByRole('link', { name: /sign in with google/i })).toHaveAttribute(
+      'href',
+      '/api/auth/google',
+    );
+  });
+
+  it('renders Sign in with Google link on LoginPage', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: () => Promise.resolve(JSON.stringify({ error: 'Unauthorized' })),
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: /sign in with google/i })).toHaveAttribute(
+      'href',
+      '/api/auth/google',
+    );
+
+    vi.unstubAllGlobals();
   });
 
   it('displays essential-only cookie banner with Got it button and /cookies link', () => {

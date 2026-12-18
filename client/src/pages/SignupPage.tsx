@@ -1,6 +1,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
+import { apiUrl } from '../api/url';
 import { PasswordInput } from '../components/PasswordInput';
 
 export function SignupPage() {
@@ -65,87 +66,106 @@ export function SignupPage() {
             </p>
           </div>
         ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4" noValidate>
-            <div>
-              <label htmlFor="signup-email" className="block text-sm font-medium text-slate-800">
-                Email address
-              </label>
-              <input
-                id="signup-email"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                }}
-                autoComplete="email"
-                required
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-              />
-            </div>
-
-            <PasswordInput
-              id="signup-password"
-              label="Password"
-              value={password}
-              onChange={setPassword}
-              autoComplete="new-password"
-              showStrengthHint
-            />
-
-            <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={termsAccepted}
-                  onChange={(e) => {
-                    setTermsAccepted(e.target.checked);
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-                />
-                <span className="text-slate-800">
-                  I agree to the{' '}
-                  <Link to="/terms" className="font-medium text-indigo-700 underline">
-                    Terms
-                  </Link>
-                </span>
-              </label>
-
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={privacyAccepted}
-                  onChange={(e) => {
-                    setPrivacyAccepted(e.target.checked);
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-                />
-                <span className="text-slate-800">
-                  I have read the{' '}
-                  <Link to="/privacy" className="font-medium text-indigo-700 underline">
-                    Privacy Policy
-                  </Link>
-                </span>
-              </label>
-            </div>
-
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          <>
+            <div className="mt-5">
+              <a
+                href={apiUrl('/api/auth/google')}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50"
               >
-                {error}
-              </p>
-            ) : null}
+                <span aria-hidden="true" className="font-bold text-indigo-600">
+                  G
+                </span>
+                Sign in with Google
+              </a>
+              <div className="my-4 flex items-center gap-3 text-xs uppercase text-slate-400">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span>or</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+            </div>
 
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting ? 'Creating account...' : 'Create account'}
-            </button>
-          </form>
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+              <div>
+                <label htmlFor="signup-email" className="block text-sm font-medium text-slate-800">
+                  Email address
+                </label>
+                <input
+                  id="signup-email"
+                  name="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                  }}
+                  autoComplete="email"
+                  required
+                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+                />
+              </div>
+
+              <PasswordInput
+                id="signup-password"
+                label="Password"
+                value={password}
+                onChange={setPassword}
+                autoComplete="new-password"
+                showStrengthHint
+              />
+
+              <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => {
+                      setTermsAccepted(e.target.checked);
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                  />
+                  <span className="text-slate-800">
+                    I agree to the{' '}
+                    <Link to="/terms" className="font-medium text-indigo-700 underline">
+                      Terms
+                    </Link>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={privacyAccepted}
+                    onChange={(e) => {
+                      setPrivacyAccepted(e.target.checked);
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                  />
+                  <span className="text-slate-800">
+                    I have read the{' '}
+                    <Link to="/privacy" className="font-medium text-indigo-700 underline">
+                      Privacy Policy
+                    </Link>
+                  </span>
+                </label>
+              </div>
+
+              {error ? (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
+                  {error}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting ? 'Creating account...' : 'Create account'}
+              </button>
+            </form>
+          </>
         )}
 
         <p className="mt-4 text-xs text-slate-600">
