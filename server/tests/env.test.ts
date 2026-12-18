@@ -38,4 +38,11 @@ describe('parseEnv', () => {
       }),
     ).toThrow(/CLIENT_ORIGIN/);
   });
+
+  it('defaults GEMINI_MODEL to gemini-2.5-flash and allows overriding it via env', () => {
+    expect(parseEnv(validEnv).GEMINI_MODEL).toBe('gemini-2.5-flash');
+    expect(parseEnv({ ...validEnv, GEMINI_MODEL: 'gemini-2.5-pro' }).GEMINI_MODEL).toBe(
+      'gemini-2.5-pro',
+    );
+  });
 });

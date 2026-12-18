@@ -201,6 +201,7 @@ Templates live in [`server/.env.example`](server/.env.example), [`client/.env.ex
 | `PORT`                  |    No    | Express port injected by Render (`4000` locally)                                                               |
 | `CLIENT_ORIGIN`         |   Yes    | Exact frontend URL (`http://localhost:5173` locally, `https://your-app.vercel.app` in prod, no trailing slash) |
 | `GEMINI_API_KEY`        |   Yes    | Google Gemini API key read by `@google/adk` from backend `.env` only                                           |
+| `GEMINI_MODEL`          |    No    | Gemini model ID used by the backend agent (default `gemini-2.5-flash`)                                         |
 | `DATABASE_URL`          |   Yes    | Supabase Transaction Pooler URI (port `6543`, `?pgbouncer=true&sslmode=require`) for runtime queries           |
 | `DIRECT_URL`            | Prod Yes | Direct / Session Pooler Postgres URI (port `5432`) for migrations & `check:rls`                                |
 | `JWT_SECRET`            |   Yes    | HMAC secret (>= 32 chars) for signing access & refresh JWTs                                                    |

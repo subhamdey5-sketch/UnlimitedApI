@@ -13,6 +13,7 @@ export interface EnvCheckSummary {
   cookieDomain: string | undefined;
   databaseHost: string;
   directHost: string | undefined;
+  geminiModel: string;
   dailyGeminiCallCap: number;
 }
 
@@ -40,6 +41,7 @@ export function runEnvCheck(rawEnv: Record<string, string | undefined>): EnvChec
     cookieDomain: env.COOKIE_DOMAIN,
     databaseHost: redactUriHost(env.DATABASE_URL),
     directHost: env.DIRECT_URL ? redactUriHost(env.DIRECT_URL) : undefined,
+    geminiModel: env.GEMINI_MODEL,
     dailyGeminiCallCap: env.DAILY_GEMINI_CALL_CAP,
   };
 }

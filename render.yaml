@@ -20,6 +20,8 @@ services:
         value: 'true'
       - key: DAILY_GEMINI_CALL_CAP
         value: '500'
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: CLIENT_ORIGIN
         sync: false
       - key: DATABASE_URL

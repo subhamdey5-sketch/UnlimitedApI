@@ -137,6 +137,7 @@ Also verify `curl -i -H "Origin: https://evil.example.com" https://<your-render-
 | `DATABASE_URL`          | Local & Render                           | **Yes** | Supabase Transaction Pooler URI (port `6543`, `?pgbouncer=true&sslmode=require`) |
 | `DIRECT_URL`            | Local & Render                           | **Yes** | Supabase Session Pooler / Direct URI (port `5432`, `?sslmode=require`)           |
 | `GEMINI_API_KEY`        | Local & Render                           | **Yes** | Google AI Studio key used only on backend by `@google/adk`                       |
+| `GEMINI_MODEL`          | Local & Render                           |   No    | Gemini model name on backend (default `gemini-2.5-flash`)                        |
 | `JWT_SECRET`            | Local & Render                           | **Yes** | Random secret >= 32 chars (64 hex chars recommended)                             |
 | `ENCRYPTION_KEY`        | Local & Render                           | **Yes** | Exactly 64 hex chars (32 bytes) for AES-256-GCM PAT storage                      |
 | `TOKEN_HASH_SECRET`     | Local & Render                           | **Yes** | Random HMAC secret >= 32 chars for IPs & single-use tokens                       |

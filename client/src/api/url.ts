@@ -1,11 +1,11 @@
-const configuredBase = (import.meta.env.VITE_API_URL ?? import.meta.env.VITE_API_BASE_URL ?? '/api')
-  .trim()
-  .replace(/\/+$/, '');
+const explicitBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+const fallbackUrl = (import.meta.env.VITE_API_URL ?? '').trim();
+const configuredBase = (explicitBase || fallbackUrl || '/api').replace(/\/+$/, '');
 
 /**
- * Resolves API paths against VITE_API_URL (default "/api").
+ * Resolves API paths against VITE_API_BASE_URL or VITE_API_URL (default "/api").
  * Supports same-origin proxying (Vite dev /api proxy or Vercel /api/(.*) rewrite)
- * without duplicating the "/api" prefix, as well as an explicit full backend origin.
+ * without duplicating the "/api" prefix, as well as an explicit Render backend origin.
  */
 export function apiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
