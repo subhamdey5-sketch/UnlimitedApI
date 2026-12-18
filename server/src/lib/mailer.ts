@@ -43,12 +43,12 @@ export function buildPasswordResetEmail(params: {
   const safeSupport = escapeHtml(params.supportEmail);
   const mins = String(params.expiresMinutes);
 
-  const subject = 'Reset your PR Review Copilot & AI CTO password';
+  const subject = 'Reset your Webplanner password';
 
   const text = [
     `Hello ${params.recipientEmail},`,
     '',
-    'We received a request to reset the password for your PR Review Copilot & AI CTO account.',
+    'We received a request to reset the password for your Webplanner account.',
     '',
     `Reset your password (valid for ${mins} minutes):`,
     params.resetUrl,
@@ -56,7 +56,7 @@ export function buildPasswordResetEmail(params: {
     'If you did not request a password reset, you can safely ignore this email—your password has not been changed.',
     '',
     `Need help? Contact ${params.supportEmail}`,
-    'Sent by PR Review Copilot (rasmiranjandhal0@gmail.com)',
+    'Sent by Webplanner (rasmiranjandhal0@gmail.com)',
   ].join('\n');
 
   const html = `<!doctype html>
@@ -68,7 +68,7 @@ export function buildPasswordResetEmail(params: {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
             <tr>
               <td style="background-color:#4f46e5;padding:24px 28px;color:#ffffff;">
-                <p style="margin:0;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#e0e7ff;">PR Review Copilot &amp; AI CTO</p>
+                <p style="margin:0;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#e0e7ff;">Webplanner</p>
                 <h1 style="margin:6px 0 0;font-size:22px;line-height:1.3;font-weight:700;">Password Reset Request</h1>
               </td>
             </tr>
@@ -119,7 +119,7 @@ export function buildEmailVerificationEmail(params: {
   const safeUrl = escapeHtml(params.verifyUrl);
   const mins = String(params.expiresMinutes);
 
-  const subject = 'Verify your PR Review Copilot email address';
+  const subject = 'Verify your Webplanner email address';
   const text = [
     `Welcome ${params.recipientEmail},`,
     '',

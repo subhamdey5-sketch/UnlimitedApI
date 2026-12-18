@@ -242,7 +242,7 @@ export class RestGitHubPrClient implements GitHubPrClient {
         },
         body: JSON.stringify({
           event: 'COMMENT',
-          body: 'PR Review Copilot: approved findings',
+          body: 'Webplanner: approved findings',
           comments: comments.map((c) => ({
             path: c.path,
             line: c.line,

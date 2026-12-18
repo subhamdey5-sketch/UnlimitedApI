@@ -22,7 +22,7 @@ const baseEnv = parseEnv({
   TOKEN_HASH_SECRET: 'token-hash-secret-at-least-32-chars-long',
   SMTP_USER: 'rasmiranjandhal0@gmail.com',
   SMTP_PASS: 'test-gmail-app-password',
-  SMTP_FROM: 'PR Review Copilot <rasmiranjandhal0@gmail.com>',
+  SMTP_FROM: 'Webplanner <rasmiranjandhal0@gmail.com>',
   GOOGLE_CLIENT_ID: 'google-client-id.apps.googleusercontent.com',
   GOOGLE_CLIENT_SECRET: 'google-client-secret',
 });
@@ -112,11 +112,11 @@ describe('Google OAuth & Customized Forgot-Password Email', () => {
 
     expect(sentMails).toHaveLength(1);
     const mail = sentMails[0];
-    expect(mail?.from).toBe('PR Review Copilot <rasmiranjandhal0@gmail.com>');
+    expect(mail?.from).toBe('Webplanner <rasmiranjandhal0@gmail.com>');
     expect(mail?.user).toBe('rasmiranjandhal0@gmail.com');
     expect(mail?.host).toBe('smtp.gmail.com');
     expect(mail?.to).toBe('reset-target@example.com');
-    expect(mail?.subject).toContain('Reset your PR Review Copilot');
+    expect(mail?.subject).toContain('Reset your Webplanner');
     expect(mail?.html).toContain('Reset My Password');
     expect(mail?.html).toContain('https://copilot.example.vercel.app/reset-password?token=');
     expect(mail?.text).toContain('rasmiranjandhal0@gmail.com');

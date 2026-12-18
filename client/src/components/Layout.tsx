@@ -27,7 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
             to={user ? '/dashboard' : '/login'}
             className="text-lg font-bold tracking-tight text-slate-900"
           >
-            PR Review Copilot
+            Webplanner
           </Link>
           <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-3 text-base">
             {user ? (
@@ -84,7 +84,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-sm text-slate-600">
-          <span>PR Review Copilot (Student Hackathon Project)</span>
+          <span>Webplanner (Student Hackathon Project)</span>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="underline hover:text-slate-900">
               Privacy Policy

@@ -56,7 +56,7 @@ const envSchema = z
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
     SMTP_USER: z.string().trim().email().default('rasmiranjandhal0@gmail.com'),
     SMTP_PASS: z.string().trim().min(1).optional(),
-    SMTP_FROM: z.string().trim().min(1).default('PR Review Copilot <rasmiranjandhal0@gmail.com>'),
+    SMTP_FROM: z.string().trim().min(1).default('Webplanner <rasmiranjandhal0@gmail.com>'),
     GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
     GOOGLE_CALLBACK_URL: z.string().url().optional(),
