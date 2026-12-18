@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --noEmit",
+    "build": "npx tsc -b && npx vite build",
+    "typecheck": "npx tsc -b --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
