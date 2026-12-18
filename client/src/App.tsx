@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CookiesPage } from './pages/CookiesPage';
+import { CtoPage } from './pages/CtoPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
@@ -43,6 +44,22 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cto"
+          element={
+            <ProtectedRoute>
+              <CtoPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cto/:id"
+          element={
+            <ProtectedRoute>
+              <CtoPage />
             </ProtectedRoute>
           }
         />

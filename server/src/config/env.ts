@@ -41,6 +41,7 @@ const envSchema = z
       )
       .optional(),
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     ENCRYPTION_KEY: z
       .string()

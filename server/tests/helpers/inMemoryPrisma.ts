@@ -103,6 +103,49 @@ export interface MemVerificationToken {
   updatedAt: Date;
 }
 
+export type MemCtoWorkstreamCategory =
+  'frontend' | 'backend' | 'database' | 'api_keys' | 'testing' | 'deployment_versioning' | 'bugs';
+
+export type MemCtoWorkstreamStatus = 'pending' | 'approved' | 'rejected' | 'done';
+export type MemCtoMessageRole = 'user' | 'cto' | 'trace';
+
+export interface MemCtoSession {
+  id: string;
+  userId: string;
+  title: string;
+  goalPrompt: string;
+  sourceType: string;
+  sourceRef: string;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MemCtoMessage {
+  id: string;
+  sessionId: string;
+  seq: number;
+  role: MemCtoMessageRole;
+  content: string;
+  payload: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MemCtoWorkstream {
+  id: string;
+  sessionId: string;
+  category: MemCtoWorkstreamCategory;
+  title: string;
+  summary: string;
+  tasks: unknown;
+  dependencies: unknown;
+  risks: unknown;
+  status: MemCtoWorkstreamStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 function projectFields(
   row: Record<string, unknown>,
   select?: Record<string, boolean>,
@@ -133,6 +176,9 @@ export class InMemoryDatabase {
   auditLogs: MemAuditLog[] = [];
   refreshTokens: MemRefreshToken[] = [];
   verificationTokens: MemVerificationToken[] = [];
+  ctoSessions: MemCtoSession[] = [];
+  ctoMessages: MemCtoMessage[] = [];
+  ctoWorkstreams: MemCtoWorkstream[] = [];
 
   asPrisma(): DbClient {
     const client = {
@@ -437,9 +483,12 @@ export class InMemoryDatabase {
           this.runSteps.push(created);
           return Promise.resolve({ ...created });
         },
-        findMany: ({ where }: { where: { runId: string } }) => {
+        findMany: ({ where }: { where: { runId: string; seq?: { gt?: number } } }) => {
           const rows = this.runSteps
-            .filter((s) => s.runId === where.runId)
+            .filter(
+              (s) =>
+                s.runId === where.runId && (where.seq?.gt === undefined || s.seq > where.seq.gt),
+            )
             .sort((a, b) => a.seq - b.seq)
             .map((s) => ({ ...s }));
           return Promise.resolve(rows);
@@ -663,6 +712,271 @@ export class InMemoryDatabase {
             (t) => t.userId !== where.userId,
           );
           return Promise.resolve({ count: before - this.verificationTokens.length });
+        },
+      },
+
+      ctoSession: {
+        create: ({
+          data,
+        }: {
+          data: {
+            userId: string;
+            title: string;
+            goalPrompt: string;
+            sourceType?: string;
+            sourceRef?: string;
+            status: string;
+          };
+        }) => {
+          const now = new Date();
+          const created: MemCtoSession = {
+            id: crypto.randomUUID(),
+            userId: data.userId,
+            title: data.title,
+            goalPrompt: data.goalPrompt,
+            sourceType: data.sourceType ?? 'none',
+            sourceRef: data.sourceRef ?? '',
+            status: data.status,
+            createdAt: now,
+            updatedAt: now,
+          };
+          this.ctoSessions.push(created);
+          return Promise.resolve({ ...created });
+        },
+        updateMany: ({
+          where,
+          data,
+        }: {
+          where: { id?: string; userId?: string };
+          data: Partial<MemCtoSession>;
+        }) => {
+          let count = 0;
+          this.ctoSessions = this.ctoSessions.map((s) => {
+            if (where.id !== undefined && s.id !== where.id) return s;
+            if (where.userId !== undefined && s.userId !== where.userId) return s;
+            count += 1;
+            return { ...s, ...data, updatedAt: new Date() };
+          });
+          return Promise.resolve({ count });
+        },
+        findMany: ({
+          where,
+          select,
+          include,
+          cursor,
+          skip,
+          take,
+        }: {
+          where: { userId?: string; createdAt?: { lt: Date } };
+          select?: Record<string, boolean>;
+          include?: { messages?: unknown; workstreams?: unknown };
+          cursor?: { id: string };
+          skip?: number;
+          take?: number;
+        }) => {
+          const matched = this.ctoSessions
+            .filter((s) => {
+              if (where.userId !== undefined && s.userId !== where.userId) return false;
+              if (where.createdAt?.lt && !(s.createdAt < where.createdAt.lt)) return false;
+              return true;
+            })
+            .sort((a, b) => {
+              const diff = b.createdAt.getTime() - a.createdAt.getTime();
+              return diff !== 0 ? diff : b.id.localeCompare(a.id);
+            });
+
+          let startIndex = 0;
+          if (cursor) {
+            const idx = matched.findIndex((s) => s.id === cursor.id);
+            startIndex = idx >= 0 ? idx + (skip ?? 0) : matched.length;
+          } else if (skip) {
+            startIndex = skip;
+          }
+          const sliced =
+            take !== undefined
+              ? matched.slice(startIndex, startIndex + take)
+              : matched.slice(startIndex);
+
+          return Promise.resolve(
+            sliced.map((s) => {
+              if (include) {
+                return {
+                  ...s,
+                  messages: this.ctoMessages
+                    .filter((m) => m.sessionId === s.id)
+                    .sort((a, b) => a.seq - b.seq),
+                  workstreams: this.ctoWorkstreams.filter((w) => w.sessionId === s.id),
+                };
+              }
+              return projectFields({ ...s }, select);
+            }),
+          );
+        },
+        findFirst: ({
+          where,
+          select,
+          include,
+        }: {
+          where: { id: string; userId: string };
+          select?: Record<string, boolean>;
+          include?: { messages?: unknown; workstreams?: unknown };
+        }) => {
+          const found = this.ctoSessions.find(
+            (s) => s.id === where.id && s.userId === where.userId,
+          );
+          if (!found) {
+            return Promise.resolve(null);
+          }
+          if (include) {
+            return Promise.resolve({
+              ...found,
+              messages: this.ctoMessages
+                .filter((m) => m.sessionId === found.id)
+                .sort((a, b) => a.seq - b.seq),
+              workstreams: this.ctoWorkstreams.filter((w) => w.sessionId === found.id),
+            });
+          }
+          return Promise.resolve(projectFields({ ...found }, select));
+        },
+        deleteMany: ({ where }: { where: { userId?: string; id?: { in: string[] } } }) => {
+          const before = this.ctoSessions.length;
+          this.ctoSessions = this.ctoSessions.filter((s) => {
+            if (where.userId !== undefined && s.userId === where.userId) return false;
+            if (where.id?.in && where.id.in.includes(s.id)) return false;
+            return true;
+          });
+          return Promise.resolve({ count: before - this.ctoSessions.length });
+        },
+      },
+
+      ctoMessage: {
+        create: ({
+          data,
+        }: {
+          data: {
+            sessionId: string;
+            seq: number;
+            role: MemCtoMessageRole;
+            content: string;
+            payload?: unknown;
+          };
+        }) => {
+          const now = new Date();
+          const created: MemCtoMessage = {
+            id: crypto.randomUUID(),
+            sessionId: data.sessionId,
+            seq: data.seq,
+            role: data.role,
+            content: data.content,
+            payload: data.payload ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          this.ctoMessages.push(created);
+          return Promise.resolve({ ...created });
+        },
+        findMany: ({ where }: { where: { sessionId: string; seq?: { gt?: number } } }) => {
+          const rows = this.ctoMessages
+            .filter(
+              (m) =>
+                m.sessionId === where.sessionId &&
+                (where.seq?.gt === undefined || m.seq > where.seq.gt),
+            )
+            .sort((a, b) => a.seq - b.seq)
+            .map((m) => ({ ...m }));
+          return Promise.resolve(rows);
+        },
+        deleteMany: ({ where }: { where: { sessionId: { in: string[] } } }) => {
+          const before = this.ctoMessages.length;
+          this.ctoMessages = this.ctoMessages.filter(
+            (m) => !where.sessionId.in.includes(m.sessionId),
+          );
+          return Promise.resolve({ count: before - this.ctoMessages.length });
+        },
+      },
+
+      ctoWorkstream: {
+        upsert: ({
+          where,
+          create,
+          update,
+        }: {
+          where: { sessionId_category: { sessionId: string; category: MemCtoWorkstreamCategory } };
+          create: Omit<MemCtoWorkstream, 'id' | 'status' | 'createdAt' | 'updatedAt'> &
+            Partial<Pick<MemCtoWorkstream, 'status'>>;
+          update: Partial<MemCtoWorkstream>;
+        }) => {
+          const idx = this.ctoWorkstreams.findIndex(
+            (w) =>
+              w.sessionId === where.sessionId_category.sessionId &&
+              w.category === where.sessionId_category.category,
+          );
+          const now = new Date();
+          const existing = idx >= 0 ? this.ctoWorkstreams[idx] : undefined;
+          if (existing) {
+            const next: MemCtoWorkstream = { ...existing, ...update, updatedAt: now };
+            this.ctoWorkstreams[idx] = next;
+            return Promise.resolve({ ...next });
+          }
+          const created: MemCtoWorkstream = {
+            id: crypto.randomUUID(),
+            sessionId: create.sessionId,
+            category: create.category,
+            title: create.title,
+            summary: create.summary,
+            tasks: create.tasks,
+            dependencies: create.dependencies,
+            risks: create.risks,
+            status: create.status ?? 'pending',
+            createdAt: now,
+            updatedAt: now,
+          };
+          this.ctoWorkstreams.push(created);
+          return Promise.resolve({ ...created });
+        },
+        findFirst: ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            sessionId?: string;
+            category?: MemCtoWorkstreamCategory;
+            session?: { userId: string };
+          };
+        }) => {
+          const found = this.ctoWorkstreams.find((w) => {
+            if (where.id !== undefined && w.id !== where.id) return false;
+            if (where.sessionId !== undefined && w.sessionId !== where.sessionId) return false;
+            if (where.category !== undefined && w.category !== where.category) return false;
+            if (where.session) {
+              const parent = this.ctoSessions.find((s) => s.id === w.sessionId);
+              if (!parent || parent.userId !== where.session.userId) return false;
+            }
+            return true;
+          });
+          return Promise.resolve(found ? { ...found } : null);
+        },
+        findMany: ({ where }: { where: { sessionId: string } }) => {
+          return Promise.resolve(
+            this.ctoWorkstreams
+              .filter((w) => w.sessionId === where.sessionId)
+              .map((w) => ({ ...w })),
+          );
+        },
+        update: ({ where, data }: { where: { id: string }; data: Partial<MemCtoWorkstream> }) => {
+          const idx = this.ctoWorkstreams.findIndex((w) => w.id === where.id);
+          const existing = this.ctoWorkstreams[idx];
+          if (!existing) throw new Error('CtoWorkstream not found');
+          const updated: MemCtoWorkstream = { ...existing, ...data, updatedAt: new Date() };
+          this.ctoWorkstreams[idx] = updated;
+          return Promise.resolve({ ...updated });
+        },
+        deleteMany: ({ where }: { where: { sessionId: { in: string[] } } }) => {
+          const before = this.ctoWorkstreams.length;
+          this.ctoWorkstreams = this.ctoWorkstreams.filter(
+            (w) => !where.sessionId.in.includes(w.sessionId),
+          );
+          return Promise.resolve({ count: before - this.ctoWorkstreams.length });
         },
       },
 

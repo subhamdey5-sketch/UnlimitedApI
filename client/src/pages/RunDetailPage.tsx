@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import { apiUrl } from '../api/url';
@@ -11,6 +11,9 @@ import type {
 } from '../types/runs';
 
 type HighLevelStatus = 'running' | 'waiting for you' | 'done';
+
+const POLL_INTERVAL_MS = 1500;
+const SSE_HANDSHAKE_TIMEOUT_MS = 4000;
 
 function computeHighLevelStatus(run: ReviewRunDto, findings: FindingDto[]): HighLevelStatus {
   if (run.status === 'queued' || run.status === 'running') {
@@ -205,6 +208,7 @@ export function RunDetailPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [streamEpoch, setStreamEpoch] = useState(0);
+  const latestSeqRef = useRef(0);
 
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [findingError, setFindingError] = useState<string | null>(null);
@@ -224,8 +228,10 @@ export function RunDetailPage() {
     setLoadError(null);
     try {
       const res = await apiRequest<{ run: ReviewRunDto }>(`/api/runs/${encodeURIComponent(id)}`);
+      const loadedSteps = res.run.runSteps ?? [];
+      latestSeqRef.current = loadedSteps.reduce((max, s) => (s.seq > max ? s.seq : max), 0);
       setRun(res.run);
-      setSteps(res.run.runSteps ?? []);
+      setSteps(loadedSteps);
       setFindings(res.run.findings ?? []);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load review run.');
@@ -240,36 +246,120 @@ export function RunDetailPage() {
 
   const runStatus = run?.status;
 
-  // Live SSE subscription while run is queued or running
+  // Live SSE subscription while run is queued or running, with automatic 1.5s polling fallback
   useEffect(() => {
     if (!id || (runStatus !== 'queued' && runStatus !== 'running')) {
       return;
     }
+
+    const abortController = new AbortController();
+    const isCancelled = (): boolean => abortController.signal.aborted;
+    let pollTimer: number | undefined;
+    let openTimer: number | undefined;
+    let source: EventSource | null = null;
+
+    const mergeSteps = (incoming: RunStepDto[]) => {
+      if (incoming.length === 0) {
+        return;
+      }
+      setSteps((prev) => {
+        const seen = new Set(prev.map((s) => s.seq));
+        const added = incoming.filter((s) => !seen.has(s.seq));
+        if (added.length === 0) {
+          return prev;
+        }
+        const next = [...prev, ...added].sort((a, b) => a.seq - b.seq);
+        const maxSeq = next[next.length - 1]?.seq ?? 0;
+        if (maxSeq > latestSeqRef.current) {
+          latestSeqRef.current = maxSeq;
+        }
+        return next;
+      });
+    };
+
+    const startPolling = (notice: string) => {
+      if (isCancelled() || pollTimer !== undefined) {
+        return;
+      }
+      setStreamError(notice);
+
+      const pollOnce = async () => {
+        if (isCancelled()) {
+          return;
+        }
+        try {
+          const data = await apiRequest<{ status: ReviewRunDto['status']; steps: RunStepDto[] }>(
+            `/api/runs/${encodeURIComponent(id)}/steps?after=${String(latestSeqRef.current)}`,
+          );
+          if (isCancelled()) {
+            return;
+          }
+          mergeSteps(data.steps);
+          if (data.status === 'completed' || data.status === 'failed') {
+            if (pollTimer !== undefined) {
+              window.clearInterval(pollTimer);
+              pollTimer = undefined;
+            }
+            setStreamError(null);
+            await loadRun();
+          }
+        } catch {
+          // Keep polling on transient errors until next tick or user retry
+        }
+      };
+
+      void pollOnce();
+      pollTimer = window.setInterval(() => {
+        void pollOnce();
+      }, POLL_INTERVAL_MS);
+    };
+
     if (typeof EventSource === 'undefined') {
-      return;
+      startPolling('Live SSE unavailable; polling every 1.5s for updates.');
+      return () => {
+        abortController.abort();
+        if (pollTimer !== undefined) {
+          window.clearInterval(pollTimer);
+        }
+      };
     }
 
     setStreamError(null);
-    const source = new EventSource(apiUrl(`/api/runs/${encodeURIComponent(id)}/stream`), {
+    source = new EventSource(apiUrl(`/api/runs/${encodeURIComponent(id)}/stream`), {
       withCredentials: true,
     });
 
+    const clearOpenTimer = () => {
+      if (openTimer !== undefined) {
+        window.clearTimeout(openTimer);
+        openTimer = undefined;
+      }
+    };
+
+    openTimer = window.setTimeout(() => {
+      source?.close();
+      source = null;
+      startPolling('Live stream delayed by proxy; polling every 1.5s for updates.');
+    }, SSE_HANDSHAKE_TIMEOUT_MS);
+
+    source.onopen = () => {
+      clearOpenTimer();
+    };
+
     const handleStep = (evt: MessageEvent<string>) => {
+      clearOpenTimer();
       try {
         const parsed = JSON.parse(evt.data) as RunStepDto;
-        setSteps((prev) => {
-          if (prev.some((s) => s.seq === parsed.seq)) {
-            return prev;
-          }
-          return [...prev, parsed].sort((a, b) => a.seq - b.seq);
-        });
+        mergeSteps([parsed]);
       } catch {
         // Ignore malformed SSE payload
       }
     };
 
     const handleDone = () => {
-      source.close();
+      clearOpenTimer();
+      source?.close();
+      source = null;
       void loadRun();
     };
 
@@ -281,12 +371,19 @@ export function RunDetailPage() {
     source.addEventListener('done', handleDone);
 
     source.onerror = () => {
-      setStreamError('Live trace connection dropped.');
-      source.close();
+      clearOpenTimer();
+      source?.close();
+      source = null;
+      startPolling('Live stream interrupted; polling every 1.5s for updates.');
     };
 
     return () => {
-      source.close();
+      abortController.abort();
+      clearOpenTimer();
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+      }
+      source?.close();
     };
   }, [id, runStatus, streamEpoch, loadRun]);
 

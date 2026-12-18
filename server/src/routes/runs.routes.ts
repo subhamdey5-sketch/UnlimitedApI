@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { BaseLlm } from '@google/adk';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -8,7 +7,12 @@ import {
   type RunStreamManager,
   type StreamFrame,
 } from '../agent/runnerService.js';
-import { sanitizeRepoPath } from '../agent/tools.js';
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_UPLOAD_FILE_BYTES,
+  MAX_UPLOAD_FILES,
+  validateUploadedFiles,
+} from '../agent/uploadValidation.js';
 import type { GitHubPrClient, WorkspaceFile } from '../agent/types.js';
 import type { AppEnv } from '../config/env.js';
 import type { DbClient } from '../lib/prisma.js';
@@ -19,38 +23,7 @@ import { createRunsPerUserLimiter } from '../middleware/rateLimit.middleware.js'
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.middleware.js';
 import type { GitHubService } from '../services/github.service.js';
 
-export const MAX_UPLOAD_FILES = 10;
-export const MAX_UPLOAD_FILE_BYTES = 200 * 1024; // 200 KB each
-
-export const ALLOWED_UPLOAD_EXTENSIONS = new Set([
-  '.ts',
-  '.tsx',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.py',
-  '.go',
-  '.rs',
-  '.java',
-  '.kt',
-  '.rb',
-  '.php',
-  '.cs',
-  '.cpp',
-  '.c',
-  '.h',
-  '.hpp',
-  '.sql',
-  '.json',
-  '.yml',
-  '.yaml',
-  '.md',
-  '.sh',
-  '.css',
-  '.html',
-  '.prisma',
-]);
+export { ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_FILES };
 
 const createRunSchema = z.discriminatedUnion('sourceType', [
   z.object({
@@ -74,6 +47,10 @@ const createRunSchema = z.discriminatedUnion('sourceType', [
 const listRunsQuerySchema = z.object({
   cursor: z.string().uuid('Cursor must be a valid UUID').optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+const stepsPollingQuerySchema = z.object({
+  after: z.coerce.number().int().min(0).default(0),
 });
 
 const uuidParamSchema = z.object({
@@ -140,53 +117,9 @@ export function createRunsRouter({
           return;
         }
       } else {
-        const fileMap = new Map<string, WorkspaceFile>();
-
-        for (const f of body.files) {
-          let safePath: string;
-          try {
-            safePath = sanitizeRepoPath(f.path);
-          } catch (err) {
-            sendApiError(
-              res,
-              400,
-              'VALIDATION_ERROR',
-              err instanceof Error ? err.message : 'Invalid uploaded file path.',
-            );
-            return;
-          }
-
-          const ext = path.posix.extname(safePath).toLowerCase();
-          if (!ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
-            sendApiError(
-              res,
-              400,
-              'VALIDATION_ERROR',
-              `Disallowed file extension "${ext || '(none)'}" for "${safePath}".`,
-            );
-            return;
-          }
-
-          const byteLength = Buffer.byteLength(f.content, 'utf8');
-          if (byteLength > MAX_UPLOAD_FILE_BYTES) {
-            sendApiError(
-              res,
-              400,
-              'VALIDATION_ERROR',
-              `File "${safePath}" exceeds maximum size of 200 KB.`,
-            );
-            return;
-          }
-
-          fileMap.set(safePath, {
-            path: safePath,
-            lines: f.content.split(/\r?\n/),
-            byteLength,
-          });
-        }
-
-        sourceRef = `upload:${String(fileMap.size)}-files`;
-        initialFiles = fileMap;
+        const validated = validateUploadedFiles(body.files);
+        sourceRef = validated.sourceRef;
+        initialFiles = validated.fileMap;
       }
 
       const run = await db.reviewRun.create({
@@ -272,6 +205,38 @@ export function createRunsRouter({
         return;
       }
       res.status(200).json({ run });
+    }),
+  );
+
+  router.get(
+    '/:id/steps',
+    requireAuth,
+    validateParams(uuidParamSchema),
+    validateQuery(stepsPollingQuerySchema),
+    asyncHandler(async (req, res) => {
+      const userId = req.authUser?.id;
+      if (!userId) {
+        sendApiError(res, 401, 'UNAUTHORIZED', 'Authentication required');
+        return;
+      }
+      const { id } = req.params as z.infer<typeof uuidParamSchema>;
+      const query = res.locals['query'] as z.infer<typeof stepsPollingQuerySchema>;
+
+      const run = await db.reviewRun.findFirst({
+        where: { id, userId },
+        select: { id: true, status: true },
+      });
+      if (!run) {
+        sendApiError(res, 404, 'NOT_FOUND', 'Review run not found');
+        return;
+      }
+
+      const steps = await db.runStep.findMany({
+        where: { runId: run.id, seq: { gt: query.after } },
+        orderBy: { seq: 'asc' },
+      });
+
+      res.status(200).json({ status: run.status, steps });
     }),
   );
 

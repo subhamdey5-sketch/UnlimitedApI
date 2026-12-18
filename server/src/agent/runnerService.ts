@@ -237,7 +237,7 @@ export async function executeReviewRun(
     githubToken,
   });
 
-  const agent = createReviewAgent({ tools, model });
+  const agent = createReviewAgent({ tools, model: model ?? env.GEMINI_MODEL });
   const runner = new InMemoryRunner({
     agent,
     appName: 'pr-review-copilot',

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCachedCsrfToken } from '../api/client';
 import { AuthProvider } from '../context/AuthContext';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -18,6 +18,10 @@ describe('Dashboard, Run Detail & Settings UI', () => {
   beforeEach(() => {
     clearCachedCsrfToken();
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('renders Dashboard error-retry, empty state, and past runs list', async () => {
@@ -286,5 +290,214 @@ describe('Dashboard, Run Detail & Settings UI', () => {
 
     expect(await screen.findByText(/active token saved \(scopes: repo\)/i)).toBeInTheDocument();
     expect((patInput as HTMLInputElement).value).toBe('');
+  });
+
+  it('streams live trace steps over SSE without polling when stream succeeds', async () => {
+    const instances: Array<{
+      emit: (eventName: string, payload: unknown) => void;
+      onopen: (() => void) | null;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockSseEventSource {
+      private readonly listeners = new Map<string, Array<(evt: MessageEvent<string>) => void>>();
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      close = vi.fn();
+
+      constructor(_url: string) {
+        instances.push({
+          emit: (eventName: string, payload: unknown) => {
+            for (const fn of this.listeners.get(eventName) ?? []) {
+              fn(new MessageEvent(eventName, { data: JSON.stringify(payload) }));
+            }
+          },
+          onopen: () => this.onopen?.(),
+          close: this.close,
+        });
+      }
+
+      addEventListener(name: string, fn: (evt: MessageEvent<string>) => void): void {
+        const list = this.listeners.get(name) ?? [];
+        list.push(fn);
+        this.listeners.set(name, list);
+      }
+    }
+
+    vi.stubGlobal('EventSource', MockSseEventSource);
+
+    let completed = false;
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+      if (url === '/api/runs/run-sse') {
+        return Promise.resolve(
+          jsonResponse({
+            run: {
+              id: 'run-sse',
+              sourceType: 'upload',
+              sourceRef: 'upload:1-files',
+              status: completed ? 'completed' : 'running',
+              createdAt: '2026-12-18T10:00:00.000Z',
+              updatedAt: '2026-12-18T10:01:00.000Z',
+              runSteps: completed
+                ? [
+                    { seq: 1, kind: 'plan', payload: { args: { steps: ['Step 1 SSE'] } } },
+                    { seq: 2, kind: 'final', payload: { summary: 'SSE finished cleanly' } },
+                  ]
+                : [],
+              findings: [],
+            },
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MemoryRouter initialEntries={['/runs/run-sse']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/runs/:id" element={<RunDetailPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(instances).toHaveLength(1);
+    });
+
+    const sse = instances[0];
+    sse?.onopen?.();
+    sse?.emit('plan', { seq: 1, kind: 'plan', payload: { args: { steps: ['Step 1 SSE'] } } });
+    expect(await screen.findByText('Step 1 SSE')).toBeInTheDocument();
+
+    completed = true;
+    sse?.emit('final', { seq: 2, kind: 'final', payload: { summary: 'SSE finished cleanly' } });
+    sse?.emit('done', { status: 'completed' });
+
+    expect(await screen.findByText('SSE finished cleanly')).toBeInTheDocument();
+    expect(requestedUrls.some((u) => u.includes('/steps?after='))).toBe(false);
+  });
+
+  it('automatically falls back to 1.5s /steps polling when SSE drops', async () => {
+    class FailingEventSource {
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      close = vi.fn();
+
+      constructor(_url: string) {
+        queueMicrotask(() => {
+          this.onerror?.();
+        });
+      }
+
+      addEventListener(): void {}
+    }
+
+    vi.stubGlobal('EventSource', FailingEventSource);
+
+    let pollCount = 0;
+    let runCompleted = false;
+    const stepQueries: string[] = [];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === '/api/runs/run-poll') {
+        return Promise.resolve(
+          jsonResponse({
+            run: {
+              id: 'run-poll',
+              sourceType: 'upload',
+              sourceRef: 'upload:1-files',
+              status: runCompleted ? 'completed' : 'running',
+              createdAt: '2026-12-18T10:00:00.000Z',
+              updatedAt: '2026-12-18T10:01:00.000Z',
+              runSteps: runCompleted
+                ? [
+                    { seq: 1, kind: 'plan', payload: { args: { steps: ['Initial plan step'] } } },
+                    {
+                      seq: 2,
+                      kind: 'observation',
+                      payload: {
+                        tool: 'read_file',
+                        response: { path: 'app.ts', startLine: 1, endLine: 5 },
+                      },
+                    },
+                    {
+                      seq: 3,
+                      kind: 'final',
+                      payload: { summary: 'Completed via polling fallback' },
+                    },
+                  ]
+                : [{ seq: 1, kind: 'plan', payload: { args: { steps: ['Initial plan step'] } } }],
+              findings: [],
+            },
+          }),
+        );
+      }
+      if (url.startsWith('/api/runs/run-poll/steps?after=')) {
+        stepQueries.push(url);
+        pollCount += 1;
+        if (pollCount === 1) {
+          return Promise.resolve(
+            jsonResponse({
+              status: 'running',
+              steps: [
+                {
+                  seq: 2,
+                  kind: 'observation',
+                  payload: {
+                    tool: 'read_file',
+                    response: { path: 'app.ts', startLine: 1, endLine: 5 },
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        runCompleted = true;
+        return Promise.resolve(
+          jsonResponse({
+            status: 'completed',
+            steps: [
+              { seq: 3, kind: 'final', payload: { summary: 'Completed via polling fallback' } },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MemoryRouter initialEntries={['/runs/run-poll']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/runs/:id" element={<RunDetailPage />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Initial plan step')).toBeInTheDocument();
+    expect(await screen.findByText(/polling every 1\.5s/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Read app\.ts \(lines 1-5\)/i)).toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        expect(stepQueries).toEqual([
+          '/api/runs/run-poll/steps?after=1',
+          '/api/runs/run-poll/steps?after=2',
+        ]);
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      await screen.findByText('Completed via polling fallback', undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
   });
 });

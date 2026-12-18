@@ -34,6 +34,29 @@ enum TokenPurpose {
   password_reset
 }
 
+enum CtoWorkstreamCategory {
+  frontend
+  backend
+  database
+  api_keys
+  testing
+  deployment_versioning
+  bugs
+}
+
+enum CtoWorkstreamStatus {
+  pending
+  approved
+  rejected
+  done
+}
+
+enum CtoMessageRole {
+  user
+  cto
+  trace
+}
+
 model User {
   id            String    @id @default(uuid()) @db.Uuid
   email         String    @unique
@@ -47,6 +70,7 @@ model User {
   consents           Consent[]
   githubCredentials  GithubCredential[]
   reviewRuns         ReviewRun[]
+  ctoSessions        CtoSession[]
   auditLogs          AuditLog[]
   refreshTokens      RefreshToken[]
   verificationTokens VerificationToken[]
@@ -189,4 +213,61 @@ model VerificationToken {
 
   @@index([userId])
   @@map("verification_tokens")
+}
+
+model CtoSession {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid @map("user_id")
+  title      String
+  goalPrompt String   @map("goal_prompt")
+  sourceType String   @default("none") @map("source_type")
+  sourceRef  String   @default("") @map("source_ref")
+  status     String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages    CtoMessage[]
+  workstreams CtoWorkstream[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("cto_sessions")
+}
+
+model CtoMessage {
+  id        String         @id @default(uuid()) @db.Uuid
+  sessionId String         @db.Uuid @map("session_id")
+  seq       Int
+  role      CtoMessageRole
+  content   String
+  payload   Json?
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  session CtoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, seq])
+  @@index([sessionId])
+  @@map("cto_messages")
+}
+
+model CtoWorkstream {
+  id           String                @id @default(uuid()) @db.Uuid
+  sessionId    String                @db.Uuid @map("session_id")
+  category     CtoWorkstreamCategory
+  title        String
+  summary      String
+  tasks        Json
+  dependencies Json
+  risks        Json
+  status       CtoWorkstreamStatus   @default(pending)
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  session CtoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, category])
+  @@index([sessionId])
+  @@map("cto_workstreams")
 }

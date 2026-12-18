@@ -17,7 +17,12 @@ export type AuditAction =
   | 'github_token_saved'
   | 'finding_approved'
   | 'finding_rejected'
-  | 'github_comments_posted';
+  | 'github_comments_posted'
+  | 'cto_session_created'
+  | 'cto_workstream_pending'
+  | 'cto_workstream_approved'
+  | 'cto_workstream_rejected'
+  | 'cto_workstream_done';
 
 /**
  * Records an audit log entry containing ONLY userId and action (no personal data).

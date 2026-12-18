@@ -61,7 +61,7 @@ export class AccountService {
       throw new HttpError(404, 'User not found');
     }
 
-    const [consents, githubCredentials, reviewRuns, auditLogs] = await Promise.all([
+    const [consents, githubCredentials, reviewRuns, ctoSessions, auditLogs] = await Promise.all([
       this.db.consent.findMany({
         where: { userId },
         select: {
@@ -90,6 +90,14 @@ export class AccountService {
         },
         orderBy: { createdAt: 'desc' },
       }),
+      this.db.ctoSession.findMany({
+        where: { userId },
+        include: {
+          messages: { orderBy: { seq: 'asc' } },
+          workstreams: { orderBy: { category: 'asc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
       this.db.auditLog.findMany({
         where: { userId },
         select: {
@@ -109,6 +117,7 @@ export class AccountService {
       consents,
       githubCredentials,
       reviewRuns,
+      ctoSessions,
       auditLogs,
     };
   }
@@ -140,6 +149,18 @@ export class AccountService {
         await tx.runStep.deleteMany({ where: { runId: { in: runIds } } });
       }
       await tx.reviewRun.deleteMany({ where: { userId } });
+
+      const ctoSessions = await tx.ctoSession.findMany({
+        where: { userId },
+        select: { id: true },
+      });
+      const ctoSessionIds = ctoSessions.map((s) => s.id);
+      if (ctoSessionIds.length > 0) {
+        await tx.ctoWorkstream.deleteMany({ where: { sessionId: { in: ctoSessionIds } } });
+        await tx.ctoMessage.deleteMany({ where: { sessionId: { in: ctoSessionIds } } });
+      }
+      await tx.ctoSession.deleteMany({ where: { userId } });
+
       await tx.githubCredential.deleteMany({ where: { userId } });
       await tx.consent.deleteMany({ where: { userId } });
       await tx.refreshToken.deleteMany({ where: { userId } });
@@ -151,27 +172,42 @@ export class AccountService {
 }
 
 /**
- * Deletes review_runs older than 30 days (cascading run_steps and findings).
+ * Deletes review_runs and cto_sessions older than 30 days (cascading child rows).
  */
 export async function purgeExpiredRuns(
   db: DbClient,
   now: Date = new Date(),
 ): Promise<{ deletedCount: number }> {
   const cutoff = new Date(now.getTime() - RUN_RETENTION_DAYS * MS_PER_DAY);
-  const expired = await db.reviewRun.findMany({
-    where: { createdAt: { lt: cutoff } },
-    select: { id: true },
-  });
-  const expiredIds = expired.map((r) => r.id);
-  if (expiredIds.length === 0) {
+  const [expiredRuns, expiredSessions] = await Promise.all([
+    db.reviewRun.findMany({
+      where: { createdAt: { lt: cutoff } },
+      select: { id: true },
+    }),
+    db.ctoSession.findMany({
+      where: { createdAt: { lt: cutoff } },
+      select: { id: true },
+    }),
+  ]);
+  const expiredIds = expiredRuns.map((r) => r.id);
+  const expiredSessionIds = expiredSessions.map((s) => s.id);
+
+  if (expiredIds.length === 0 && expiredSessionIds.length === 0) {
     return { deletedCount: 0 };
   }
 
   await db.$transaction(async (tx) => {
-    await tx.finding.deleteMany({ where: { runId: { in: expiredIds } } });
-    await tx.runStep.deleteMany({ where: { runId: { in: expiredIds } } });
-    await tx.reviewRun.deleteMany({ where: { id: { in: expiredIds } } });
+    if (expiredIds.length > 0) {
+      await tx.finding.deleteMany({ where: { runId: { in: expiredIds } } });
+      await tx.runStep.deleteMany({ where: { runId: { in: expiredIds } } });
+      await tx.reviewRun.deleteMany({ where: { id: { in: expiredIds } } });
+    }
+    if (expiredSessionIds.length > 0) {
+      await tx.ctoWorkstream.deleteMany({ where: { sessionId: { in: expiredSessionIds } } });
+      await tx.ctoMessage.deleteMany({ where: { sessionId: { in: expiredSessionIds } } });
+      await tx.ctoSession.deleteMany({ where: { id: { in: expiredSessionIds } } });
+    }
   });
 
-  return { deletedCount: expiredIds.length };
+  return { deletedCount: expiredIds.length + expiredSessionIds.length };
 }
