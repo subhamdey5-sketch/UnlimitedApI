@@ -46,6 +46,10 @@ export function DashboardPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [runsError, setRunsError] = useState<string | null>(null);
 
+  const [ctoPrompt, setCtoPrompt] = useState('');
+  const [ctoSubmitting, setCtoSubmitting] = useState(false);
+  const [ctoError, setCtoError] = useState<string | null>(null);
+
   const fetchRuns = useCallback(async (cursor?: string) => {
     if (cursor) {
       setLoadingMore(true);
@@ -126,11 +130,89 @@ export function DashboardPage() {
     }
   }
 
+  async function handleStartCtoPlan(e: SyntheticEvent<HTMLFormElement>): Promise<void> {
+    e.preventDefault();
+    if (ctoPrompt.trim().length < 5) {
+      return;
+    }
+    setCtoError(null);
+    setCtoSubmitting(true);
+    try {
+      const res = await apiRequest<{ session: { id: string } }>('/api/cto/sessions', {
+        method: 'POST',
+        body: {
+          prompt: ctoPrompt.trim(),
+          sourceType: 'none',
+        },
+      });
+      setCtoPrompt('');
+      void navigate(`/cto/${res.session.id}`);
+    } catch (err) {
+      setCtoError(err instanceof Error ? err.message : 'Could not start AI CTO session.');
+    } finally {
+      setCtoSubmitting(false);
+    }
+  }
+
   const canSubmit =
     !submitting && (mode === 'github_pr' ? prUrl.trim().length > 0 : files.length > 0);
 
   return (
     <div className="space-y-8">
+      <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-white p-5 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-indigo-700">
+              AI CTO Orchestrator
+            </p>
+            <h2 className="mt-1 text-2xl font-bold text-slate-900">
+              AI CTO Chat Box &amp; Team Work Splitter
+            </h2>
+            <p className="mt-1 text-base text-slate-600">
+              Describe any feature or engineering problem and automatically split tasks across
+              Frontend, Backend, Database, API Keys, Testing, Deployment &amp; Versioning, and Bugs.
+            </p>
+          </div>
+          <Link
+            to="/cto"
+            className="rounded-xl border border-indigo-300 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+          >
+            Open AI CTO Workspace
+          </Link>
+        </div>
+
+        <form onSubmit={(e) => void handleStartCtoPlan(e)} className="mt-4 space-y-3">
+          <label htmlFor="quick-cto-chat" className="block text-sm font-medium text-slate-900">
+            Ask AI CTO what to build or fix
+          </label>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <input
+              id="quick-cto-chat"
+              type="text"
+              minLength={5}
+              value={ctoPrompt}
+              onChange={(e) => {
+                setCtoPrompt(e.target.value);
+              }}
+              placeholder="e.g., Build multi-tenant Stripe billing with Postgres RLS, tests, and deployment plan..."
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            />
+            <button
+              type="submit"
+              disabled={ctoSubmitting || ctoPrompt.trim().length < 5}
+              className="rounded-xl bg-indigo-600 px-5 py-3 text-base font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
+            >
+              {ctoSubmitting ? 'Dividing work...' : 'Ask AI CTO'}
+            </button>
+          </div>
+          {ctoError && (
+            <p role="alert" className="text-sm text-red-700">
+              {ctoError}
+            </p>
+          )}
+        </form>
+      </section>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

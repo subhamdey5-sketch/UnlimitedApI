@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { CtoStreamManager } from './agent/ctoRunnerService.js';
 import { RestGitHubPrClient } from './agent/githubClient.js';
 import { RunStreamManager } from './agent/runnerService.js';
 import type { GitHubPrClient } from './agent/types.js';
@@ -14,6 +15,7 @@ import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { createAccountRouter } from './routes/account.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createCtoRouter } from './routes/cto.routes.js';
 import { createFindingsRouter } from './routes/findings.routes.js';
 import { createGitHubRouter } from './routes/github.routes.js';
 import { createHealthRouter } from './routes/health.routes.js';
@@ -31,6 +33,7 @@ export interface CreateAppOptions {
   model?: string | BaseLlm;
   dailyQuota?: DailyGeminiQuota;
   streamManager?: RunStreamManager;
+  ctoStreamManager?: CtoStreamManager;
 }
 
 export function createApp({
@@ -41,6 +44,7 @@ export function createApp({
   model,
   dailyQuota,
   streamManager,
+  ctoStreamManager,
 }: CreateAppOptions): express.Express {
   const app = express();
 
@@ -88,8 +92,9 @@ export function createApp({
     }),
   );
 
-  // Allow up to ~2.5MB on POST /api/runs for 10 x 200KB uploaded files; keep all other routes capped at 64KB
+  // Allow up to ~2.5MB on file-upload endpoints (10 x 200KB); keep all other routes capped at 64KB
   app.post('/api/runs', express.json({ limit: '2500kb' }));
+  app.post('/api/cto/sessions', express.json({ limit: '2500kb' }));
   app.use(express.json({ limit: '64kb' }));
 
   app.use(cookieParser());
@@ -98,6 +103,7 @@ export function createApp({
   const authService = new AuthService({ db, env, onTokenGenerated });
   const accountService = new AccountService(db, env);
   const resolvedStreamManager = streamManager ?? new RunStreamManager();
+  const resolvedCtoStreamManager = ctoStreamManager ?? new CtoStreamManager();
   const resolvedGitHubClient = githubClient ?? new RestGitHubPrClient();
   const githubService = new GitHubService(db, env, resolvedGitHubClient);
   const resolvedQuota = dailyQuota ?? new DailyGeminiQuota(env.DAILY_GEMINI_CALL_CAP);
@@ -122,6 +128,17 @@ export function createApp({
       githubClient: resolvedGitHubClient,
       githubService,
       streamManager: resolvedStreamManager,
+      dailyQuota: resolvedQuota,
+      model,
+    }),
+  );
+  app.use(
+    '/api/cto',
+    createCtoRouter({
+      db,
+      env,
+      githubClient: resolvedGitHubClient,
+      streamManager: resolvedCtoStreamManager,
       dailyQuota: resolvedQuota,
       model,
     }),

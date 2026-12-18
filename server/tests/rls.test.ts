@@ -79,12 +79,26 @@ describe('Postgres Row Level Security verification and migration invariants', ()
     );
     expect(rlsSql.charCodeAt(0)).not.toBe(0xfeff);
     expect(rlsSql).not.toMatch(/CREATE POLICY/i);
-    for (const table of tableNames) {
-      expect(rlsSql).toContain(`ALTER TABLE "public"."${table}" ENABLE ROW LEVEL SECURITY;`);
-    }
     expect(rlsSql).toContain(
       'ALTER TABLE IF EXISTS "public"."_prisma_migrations" ENABLE ROW LEVEL SECURITY;',
     );
+
+    const ctoSql = await readFile(
+      path.join(serverDir, 'prisma', 'migrations', '0003_add_cto_workspace', 'migration.sql'),
+      'utf8',
+    );
+    expect(ctoSql.charCodeAt(0)).not.toBe(0xfeff);
+    expect(ctoSql).not.toMatch(/CREATE POLICY/i);
+
+    const combinedRlsSql = `${rlsSql}\n${ctoSql}`;
+    for (const table of tableNames) {
+      expect(combinedRlsSql).toContain(
+        `ALTER TABLE "public"."${table}" ENABLE ROW LEVEL SECURITY;`,
+      );
+    }
+    expect(ctoSql).toContain('ALTER TABLE "public"."cto_sessions" ENABLE ROW LEVEL SECURITY;');
+    expect(ctoSql).toContain('ALTER TABLE "public"."cto_messages" ENABLE ROW LEVEL SECURITY;');
+    expect(ctoSql).toContain('ALTER TABLE "public"."cto_workstreams" ENABLE ROW LEVEL SECURITY;');
 
     const rootPkg = await readFile(path.join(repoRoot, 'package.json'), 'utf8');
     const serverPkg = await readFile(path.join(serverDir, 'package.json'), 'utf8');

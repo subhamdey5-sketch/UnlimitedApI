@@ -76,3 +76,22 @@ export function createRunsPerUserLimiter() {
     handler: rateLimitHandler(3600, 'Rate limit exceeded: maximum 10 review runs per hour.'),
   });
 }
+
+/**
+ * Limits AI CTO orchestration turns to 30 per hour per authenticated user.
+ */
+export function createCtoPerUserLimiter() {
+  return rateLimit({
+    windowMs: ONE_HOUR_MS,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: Request): string => {
+      if (req.authUser?.id) {
+        return `cto:user:${req.authUser.id}`;
+      }
+      return `cto:ip:${req.ip ?? 'unknown'}`;
+    },
+    handler: rateLimitHandler(3600, 'Rate limit exceeded: maximum 30 AI CTO turns per hour.'),
+  });
+}

@@ -146,6 +146,9 @@ describe.skipIf(!RUN_PG_TESTS)('Full Endpoint Integration Tests against Real Pos
 
   beforeEach(async () => {
     dispatchedTokens.length = 0;
+    await prisma.ctoWorkstream.deleteMany();
+    await prisma.ctoMessage.deleteMany();
+    await prisma.ctoSession.deleteMany();
     await prisma.finding.deleteMany();
     await prisma.runStep.deleteMany();
     await prisma.reviewRun.deleteMany();

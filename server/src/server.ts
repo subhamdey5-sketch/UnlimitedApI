@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { CtoStreamManager } from './agent/ctoRunnerService.js';
 import { RunStreamManager } from './agent/runnerService.js';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
@@ -12,6 +13,7 @@ export interface GracefulShutdownDeps {
   server: Pick<Server, 'close'> & { closeIdleConnections?: () => void };
   db: Pick<DbClient, '$disconnect'>;
   streamManager: RunStreamManager;
+  ctoStreamManager?: CtoStreamManager;
   retentionTimer?: NodeJS.Timeout;
   timeoutMs?: number;
   onExit?: (code: number) => void;
@@ -25,6 +27,7 @@ export function createGracefulShutdown({
   server,
   db,
   streamManager,
+  ctoStreamManager,
   retentionTimer,
   timeoutMs = DEFAULT_SHUTDOWN_TIMEOUT_MS,
   onExit = (code: number) => {
@@ -51,6 +54,7 @@ export function createGracefulShutdown({
     forceTimer.unref();
 
     streamManager.closeAll();
+    ctoStreamManager?.closeAll();
     server.closeIdleConnections?.();
 
     let exitCode = initialExitCode;
@@ -94,7 +98,8 @@ export function startServer(): void {
   const env = parseEnv(process.env);
   const db = getPrismaClient();
   const streamManager = new RunStreamManager();
-  const app = createApp({ env, db, streamManager });
+  const ctoStreamManager = new CtoStreamManager();
+  const app = createApp({ env, db, streamManager, ctoStreamManager });
 
   const retentionTimer = setInterval(() => {
     void purgeExpiredRuns(db).catch((err: unknown) => {
@@ -111,6 +116,7 @@ export function startServer(): void {
     server,
     db,
     streamManager,
+    ctoStreamManager,
     retentionTimer,
   });
 

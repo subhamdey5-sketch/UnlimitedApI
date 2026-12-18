@@ -39,6 +39,12 @@ export function Layout({ children }: { children: ReactNode }) {
                   Dashboard
                 </Link>
                 <Link
+                  to="/cto"
+                  className="rounded-md px-2 py-1 font-medium text-indigo-700 hover:text-indigo-900"
+                >
+                  AI CTO Chat
+                </Link>
+                <Link
                   to="/settings"
                   className="rounded-md px-2 py-1 text-slate-700 hover:text-indigo-700"
                 >
