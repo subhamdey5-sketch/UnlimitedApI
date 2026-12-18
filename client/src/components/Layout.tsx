@@ -25,9 +25,10 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <Link
             to={user ? '/dashboard' : '/login'}
-            className="text-lg font-bold tracking-tight text-slate-900"
+            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900"
           >
-            Webplanner
+            <img src="/logo.png" alt="" className="h-8 w-8 rounded-full object-cover" />
+            <span>Webplanner</span>
           </Link>
           <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-3 text-base">
             {user ? (
