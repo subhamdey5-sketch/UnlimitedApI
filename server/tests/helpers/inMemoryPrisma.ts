@@ -437,9 +437,12 @@ export class InMemoryDatabase {
           this.runSteps.push(created);
           return Promise.resolve({ ...created });
         },
-        findMany: ({ where }: { where: { runId: string } }) => {
+        findMany: ({ where }: { where: { runId: string; seq?: { gt?: number } } }) => {
           const rows = this.runSteps
-            .filter((s) => s.runId === where.runId)
+            .filter(
+              (s) =>
+                s.runId === where.runId && (where.seq?.gt === undefined || s.seq > where.seq.gt),
+            )
             .sort((a, b) => a.seq - b.seq)
             .map((s) => ({ ...s }));
           return Promise.resolve(rows);

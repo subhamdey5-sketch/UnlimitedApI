@@ -76,6 +76,10 @@ const listRunsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+const stepsPollingQuerySchema = z.object({
+  after: z.coerce.number().int().min(0).default(0),
+});
+
 const uuidParamSchema = z.object({
   id: z.string().uuid('Invalid run ID'),
 });
@@ -272,6 +276,38 @@ export function createRunsRouter({
         return;
       }
       res.status(200).json({ run });
+    }),
+  );
+
+  router.get(
+    '/:id/steps',
+    requireAuth,
+    validateParams(uuidParamSchema),
+    validateQuery(stepsPollingQuerySchema),
+    asyncHandler(async (req, res) => {
+      const userId = req.authUser?.id;
+      if (!userId) {
+        sendApiError(res, 401, 'UNAUTHORIZED', 'Authentication required');
+        return;
+      }
+      const { id } = req.params as z.infer<typeof uuidParamSchema>;
+      const query = res.locals['query'] as z.infer<typeof stepsPollingQuerySchema>;
+
+      const run = await db.reviewRun.findFirst({
+        where: { id, userId },
+        select: { id: true, status: true },
+      });
+      if (!run) {
+        sendApiError(res, 404, 'NOT_FOUND', 'Review run not found');
+        return;
+      }
+
+      const steps = await db.runStep.findMany({
+        where: { runId: run.id, seq: { gt: query.after } },
+        orderBy: { seq: 'asc' },
+      });
+
+      res.status(200).json({ status: run.status, steps });
     }),
   );
 

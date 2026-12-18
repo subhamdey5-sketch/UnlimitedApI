@@ -7,6 +7,7 @@
     "server"
   ],
   "scripts": {
+    "dev": "concurrently --names SERVER,CLIENT --prefix-colors cyan,magenta \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "npm --workspace=server run dev",
     "dev:client": "npm --workspace=client run dev",
     "build": "npm --workspace=server run build && npm --workspace=client run build",
@@ -16,11 +17,17 @@
     "typecheck": "npm --workspace=server run typecheck && npm --workspace=client run typecheck && tsc -p tsconfig.e2e.json --noEmit",
     "test": "npm --workspace=server run test && npm --workspace=client run test",
     "test:e2e": "playwright test",
-    "check:rls": "npm --workspace=server run check:rls"
+    "db:migrate": "npm --workspace=server run prisma:migrate",
+    "db:deploy": "npm --workspace=server run prisma:migrate:deploy",
+    "db:seed": "npm --workspace=server run prisma:seed",
+    "check:env": "npm --workspace=server run check:env",
+    "check:rls": "npm --workspace=server run check:rls",
+    "smoke": "npm --workspace=server run smoke"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
     "@playwright/test": "^1.66.1",
+    "concurrently": "^10.1.0",
     "eslint": "^9.22.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "prettier": "^3.5.3",
