@@ -1,12 +1,18 @@
 import {
   GITHUB_MAX_RETRIES,
+  MAX_FILES_PER_RUN,
+  MAX_FILE_BYTES,
+  type GitHubOpenPrSummary,
   type GitHubPostReviewResult,
   type GitHubPrClient,
   type GitHubPrFetchResult,
   type GitHubPrFilePayload,
+  type GitHubRepoSummary,
   type GitHubReviewCommentInput,
   type GitHubTokenValidationResult,
+  type ParsedGitHubTargetUrl,
   type ParsedPrUrl,
+  type ParsedRepoUrl,
 } from './types.js';
 
 const OWNER_REPO_SEGMENT = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -75,6 +81,61 @@ export function parseGitHubPrUrl(rawUrl: string): ParsedPrUrl {
     repo,
     pullNumber,
     canonicalUrl: `https://github.com/${owner}/${repo}/pull/${String(pullNumber)}`,
+  };
+}
+
+/**
+ * Parses either a GitHub repository URL (https://github.com/<owner>/<repo>)
+ * or a Pull Request URL (https://github.com/<owner>/<repo>/pull/<number>).
+ */
+export function parseGitHubTargetUrl(rawUrl: string): ParsedGitHubTargetUrl {
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    throw new GitHubApiError(400, 'Invalid GitHub URL.');
+  }
+
+  if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.port !== '') {
+    throw new GitHubApiError(400, 'Only https://github.com URLs are allowed.');
+  }
+
+  if (url.username !== '' || url.password !== '') {
+    throw new GitHubApiError(400, 'Credentials in URL are not allowed.');
+  }
+
+  const segments = url.pathname.split('/').filter((s) => s.length > 0);
+  if (segments.length === 4 && segments[2] === 'pull') {
+    return { kind: 'pr', ...parseGitHubPrUrl(rawUrl) };
+  }
+
+  if (segments.length !== 2) {
+    throw new GitHubApiError(
+      400,
+      'GitHub URL must match https://github.com/<owner>/<repo> or https://github.com/<owner>/<repo>/pull/<number>.',
+    );
+  }
+
+  const owner = segments[0] ?? '';
+  const rawRepo = segments[1] ?? '';
+  const repo = rawRepo.endsWith('.git') ? rawRepo.slice(0, -4) : rawRepo;
+
+  if (
+    !OWNER_REPO_SEGMENT.test(owner) ||
+    !OWNER_REPO_SEGMENT.test(repo) ||
+    owner === '.' ||
+    owner === '..' ||
+    repo === '.' ||
+    repo === '..'
+  ) {
+    throw new GitHubApiError(400, 'Invalid repository owner or name in GitHub URL.');
+  }
+
+  return {
+    kind: 'repo',
+    owner,
+    repo,
+    canonicalUrl: `https://github.com/${owner}/${repo}`,
   };
 }
 
@@ -180,6 +241,87 @@ interface GitHubReviewCreateResponse {
   html_url: string;
 }
 
+interface GitHubRepoMetaResponse {
+  full_name: string;
+  html_url: string;
+  default_branch: string;
+  description: string | null;
+  private: boolean;
+  open_issues_count: number;
+  updated_at: string;
+  id: number;
+}
+
+interface GitHubOpenPrApiItem {
+  number: number;
+  title: string;
+  html_url: string;
+}
+
+interface GitHubTreeResponse {
+  tree?: Array<{
+    path: string;
+    type: string;
+    size?: number;
+  }>;
+}
+
+const REPO_REVIEWABLE_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.py',
+  '.go',
+  '.rs',
+  '.java',
+  '.rb',
+  '.php',
+  '.cs',
+  '.sql',
+  '.prisma',
+  '.json',
+  '.yml',
+  '.yaml',
+  '.md',
+  '.css',
+  '.html',
+]);
+
+function isReviewableRepoPath(filePath: string): boolean {
+  if (
+    filePath.startsWith('node_modules/') ||
+    filePath.includes('/node_modules/') ||
+    filePath.startsWith('dist/') ||
+    filePath.includes('/dist/') ||
+    filePath.startsWith('.git/') ||
+    filePath.endsWith('package-lock.json') ||
+    filePath.endsWith('yarn.lock') ||
+    filePath.endsWith('pnpm-lock.yaml')
+  ) {
+    return false;
+  }
+  const dotIdx = filePath.lastIndexOf('.');
+  if (dotIdx === -1) {
+    return false;
+  }
+  return REPO_REVIEWABLE_EXTENSIONS.has(filePath.slice(dotIdx).toLowerCase());
+}
+
+function buildGitHubHeaders(token?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'Webplanner-Review/0.1',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export class RestGitHubPrClient implements GitHubPrClient {
   private readonly opts: FetchGitHubOptions;
 
@@ -282,14 +424,7 @@ export class RestGitHubPrClient implements GitHubPrClient {
   }
 
   async fetchPullRequest(pr: ParsedPrUrl, token?: string): Promise<GitHubPrFetchResult> {
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'PR-Review-Copilot/0.1',
-      'X-GitHub-Api-Version': '2022-11-28',
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+    const headers = buildGitHubHeaders(token);
 
     const baseUrl = `https://api.github.com/repos/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pulls/${String(pr.pullNumber)}`;
     const meta = await fetchJsonWithBackoff<GitHubPrMetaResponse>(baseUrl, headers, this.opts);
@@ -341,5 +476,103 @@ export class RestGitHubPrClient implements GitHubPrClient {
       baseSha: meta.base.sha,
       files,
     };
+  }
+
+  async fetchRepository(target: ParsedRepoUrl, token?: string): Promise<GitHubPrFetchResult> {
+    const headers = buildGitHubHeaders(token);
+    const repoApiBase = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}`;
+
+    const repoMeta = await fetchJsonWithBackoff<GitHubRepoMetaResponse>(
+      repoApiBase,
+      headers,
+      this.opts,
+    );
+    const defaultBranch = repoMeta.default_branch || 'main';
+
+    let openPullRequests: GitHubOpenPrSummary[] = [];
+    try {
+      const prs = await fetchJsonWithBackoff<GitHubOpenPrApiItem[]>(
+        `${repoApiBase}/pulls?state=open&per_page=10`,
+        headers,
+        this.opts,
+      );
+      openPullRequests = prs.map((pr) => ({
+        number: pr.number,
+        title: pr.title,
+        htmlUrl: pr.html_url,
+      }));
+    } catch {
+      openPullRequests = [];
+    }
+
+    const treeData = await fetchJsonWithBackoff<GitHubTreeResponse>(
+      `${repoApiBase}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
+      headers,
+      this.opts,
+    );
+
+    const candidateEntries = (treeData.tree ?? [])
+      .filter(
+        (entry) =>
+          entry.type === 'blob' &&
+          isReviewableRepoPath(entry.path) &&
+          (entry.size === undefined || entry.size <= MAX_FILE_BYTES),
+      )
+      .slice(0, MAX_FILES_PER_RUN);
+
+    const files: GitHubPrFilePayload[] = [];
+    for (const entry of candidateEntries) {
+      const encodedPath = entry.path.split('/').map(encodeURIComponent).join('/');
+      try {
+        const contentRes = await fetchJsonWithBackoff<GitHubContentResponse>(
+          `${repoApiBase}/contents/${encodedPath}?ref=${encodeURIComponent(defaultBranch)}`,
+          headers,
+          this.opts,
+        );
+        const bytes = typeof contentRes.size === 'number' ? contentRes.size : (entry.size ?? 0);
+        if (
+          contentRes.encoding === 'base64' &&
+          typeof contentRes.content === 'string' &&
+          bytes <= MAX_FILE_BYTES
+        ) {
+          const rawContent = Buffer.from(contentRes.content, 'base64').toString('utf8');
+          files.push({
+            filename: entry.path,
+            status: 'modified',
+            rawContent,
+            bytes,
+          });
+        }
+      } catch {
+        // Skip unreadable individual files while continuing the repository review
+      }
+    }
+
+    return {
+      title: `${repoMeta.full_name} (${defaultBranch})`,
+      headSha: defaultBranch,
+      baseSha: defaultBranch,
+      files,
+      openPullRequests,
+    };
+  }
+
+  async listUserRepos(token: string): Promise<GitHubRepoSummary[]> {
+    const headers = buildGitHubHeaders(token);
+    const rawRepos = await fetchJsonWithBackoff<GitHubRepoMetaResponse[]>(
+      'https://api.github.com/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member',
+      headers,
+      this.opts,
+    );
+    return rawRepos.map((repo) => ({
+      id: repo.id,
+      fullName: repo.full_name,
+      htmlUrl: repo.html_url,
+      private: repo.private,
+      defaultBranch: repo.default_branch,
+      description: repo.description,
+      openIssuesCount: repo.open_issues_count,
+      updatedAt: repo.updated_at,
+    }));
   }
 }

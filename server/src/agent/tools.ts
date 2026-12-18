@@ -1,7 +1,7 @@
 import { FunctionTool, type BaseTool, type ToolInputParameters } from '@google/adk';
 import { z } from 'zod';
 import type { DbClient } from '../lib/prisma.js';
-import { GitHubApiError, parseGitHubPrUrl } from './githubClient.js';
+import { GitHubApiError, parseGitHubTargetUrl } from './githubClient.js';
 import {
   MAX_FILES_PER_RUN,
   MAX_FILE_BYTES,
@@ -147,28 +147,40 @@ export function createReviewTools({
 
       let parsed;
       try {
-        parsed = parseGitHubPrUrl(input.prUrl);
+        parsed = parseGitHubTargetUrl(input.prUrl);
       } catch (err) {
         return {
           ok: false,
           askUser: true,
-          error: err instanceof Error ? err.message : 'Invalid GitHub PR URL.',
+          error: err instanceof Error ? err.message : 'Invalid GitHub URL.',
         };
       }
 
       if (
         workspace.sourceRef &&
-        parseGitHubPrUrl(workspace.sourceRef).canonicalUrl !== parsed.canonicalUrl
+        parseGitHubTargetUrl(workspace.sourceRef).canonicalUrl !== parsed.canonicalUrl
       ) {
         return {
           ok: false,
           askUser: true,
-          error: 'Requested PR URL does not match the PR submitted for this review run.',
+          error: 'Requested URL does not match the repository or PR submitted for this review run.',
         };
       }
 
       try {
-        const prData = await githubClient.fetchPullRequest(parsed, githubToken);
+        let prData;
+        if (parsed.kind === 'repo') {
+          if (!githubClient.fetchRepository) {
+            return {
+              ok: false,
+              askUser: true,
+              error: 'Repository-level fetching is not enabled on this GitHub client.',
+            };
+          }
+          prData = await githubClient.fetchRepository(parsed, githubToken);
+        } else {
+          prData = await githubClient.fetchPullRequest(parsed, githubToken);
+        }
         workspace.files.clear();
         workspace.skippedFiles = [];
 
@@ -216,6 +228,7 @@ export function createReviewTools({
           ok: true,
           title: prData.title,
           headSha: prData.headSha,
+          openPullRequests: prData.openPullRequests,
           files: Array.from(workspace.files.values()).map((f) => ({
             path: f.path,
             lineCount: f.lines.length,

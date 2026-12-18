@@ -45,6 +45,32 @@ export interface ParsedPrUrl {
   canonicalUrl: string;
 }
 
+export interface ParsedRepoUrl {
+  owner: string;
+  repo: string;
+  canonicalUrl: string;
+}
+
+export type ParsedGitHubTargetUrl =
+  ({ kind: 'pr' } & ParsedPrUrl) | ({ kind: 'repo' } & ParsedRepoUrl);
+
+export interface GitHubOpenPrSummary {
+  number: number;
+  title: string;
+  htmlUrl: string;
+}
+
+export interface GitHubRepoSummary {
+  id: number;
+  fullName: string;
+  htmlUrl: string;
+  private: boolean;
+  defaultBranch: string;
+  description: string | null;
+  openIssuesCount: number;
+  updatedAt: string;
+}
+
 export interface GitHubPrFilePayload {
   filename: string;
   status: string;
@@ -58,6 +84,7 @@ export interface GitHubPrFetchResult {
   headSha: string;
   baseSha: string;
   files: GitHubPrFilePayload[];
+  openPullRequests?: GitHubOpenPrSummary[];
 }
 
 export interface GitHubTokenValidationResult {
@@ -78,6 +105,8 @@ export interface GitHubPostReviewResult {
 
 export interface GitHubPrClient {
   fetchPullRequest(pr: ParsedPrUrl, token?: string): Promise<GitHubPrFetchResult>;
+  fetchRepository?(repo: ParsedRepoUrl, token?: string): Promise<GitHubPrFetchResult>;
+  listUserRepos?(token: string): Promise<GitHubRepoSummary[]>;
   validateTokenScopes?(token: string): Promise<GitHubTokenValidationResult>;
   postPrReviewComments?(
     pr: ParsedPrUrl,

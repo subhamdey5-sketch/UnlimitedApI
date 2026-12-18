@@ -13,6 +13,14 @@ interface SelectedUploadFile {
   byteLength: number;
 }
 
+interface ConnectedRepoDto {
+  id: number;
+  fullName: string;
+  htmlUrl: string;
+  private: boolean;
+  defaultBranch: string;
+}
+
 function StatusPill({ status }: { status: string }) {
   const styles =
     status === 'completed'
@@ -50,6 +58,13 @@ export function DashboardPage() {
   const [ctoSubmitting, setCtoSubmitting] = useState(false);
   const [ctoError, setCtoError] = useState<string | null>(null);
 
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [repos, setRepos] = useState<ConnectedRepoDto[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [connectToken, setConnectToken] = useState('');
+  const [connectingGithub, setConnectingGithub] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
   const fetchRuns = useCallback(async (cursor?: string) => {
     if (cursor) {
       setLoadingMore(true);
@@ -72,9 +87,48 @@ export function DashboardPage() {
     }
   }, []);
 
+  const fetchRepos = useCallback(async () => {
+    setReposLoading(true);
+    setConnectError(null);
+    try {
+      const res = await apiRequest<{ connected: boolean; repos: ConnectedRepoDto[] }>(
+        '/api/github/repos',
+      );
+      setGithubConnected(res.connected);
+      setRepos(res.repos);
+    } catch {
+      setGithubConnected(false);
+      setRepos([]);
+    } finally {
+      setReposLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchRuns();
-  }, [fetchRuns]);
+    void fetchRepos();
+  }, [fetchRuns, fetchRepos]);
+
+  async function handleConnectGithub(): Promise<void> {
+    const trimmed = connectToken.trim();
+    if (!trimmed || connectingGithub) {
+      return;
+    }
+    setConnectError(null);
+    setConnectingGithub(true);
+    try {
+      await apiRequest('/api/github/token', {
+        method: 'POST',
+        body: { token: trimmed },
+      });
+      setConnectToken('');
+      await fetchRepos();
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : 'Unable to connect GitHub.');
+    } finally {
+      setConnectingGithub(false);
+    }
+  }
 
   async function handleFileSelection(e: ChangeEvent<HTMLInputElement>): Promise<void> {
     setSubmitError(null);
@@ -238,6 +292,7 @@ export function DashboardPage() {
           <button
             type="button"
             role="tab"
+            aria-label="Paste a GitHub PR URL"
             aria-selected={mode === 'github_pr'}
             onClick={() => {
               setMode('github_pr');
@@ -249,7 +304,7 @@ export function DashboardPage() {
                 : 'text-slate-700 hover:text-slate-900'
             }`}
           >
-            Paste a GitHub PR URL
+            Paste a GitHub Repo or PR URL
           </button>
           <button
             type="button"
@@ -271,28 +326,121 @@ export function DashboardPage() {
 
         <form onSubmit={(e) => void handleStartReview(e)} className="mt-5 space-y-4">
           {mode === 'github_pr' ? (
-            <div>
-              <label htmlFor="pr-url-input" className="block text-base font-medium text-slate-900">
-                Paste a GitHub PR URL
-              </label>
-              <input
-                id="pr-url-input"
-                type="url"
-                placeholder="https://github.com/owner/repo/pull/123"
-                value={prUrl}
-                onChange={(e) => {
-                  setPrUrl(e.target.value);
-                }}
-                required
-                className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-              />
-              <p className="mt-1.5 text-sm text-slate-600">
-                For private repos or posting comments back to GitHub, save a token in{' '}
-                <Link to="/settings" className="font-medium text-indigo-700 underline">
-                  Settings
-                </Link>
-                .
-              </p>
+            <div className="space-y-4">
+              <div>
+                <label
+                  htmlFor="pr-url-input"
+                  className="block text-base font-medium text-slate-900"
+                >
+                  GitHub Repository or Pull Request URL
+                </label>
+                <input
+                  id="pr-url-input"
+                  type="url"
+                  placeholder="https://github.com/owner/repo or https://github.com/owner/repo/pull/123"
+                  value={prUrl}
+                  onChange={(e) => {
+                    setPrUrl(e.target.value);
+                  }}
+                  required
+                  className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+                />
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Paste any repository URL to review the repo and check for open pull requests, or
+                  paste a specific PR URL.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">GitHub Connector</h3>
+                    <p className="text-xs text-slate-600">
+                      {githubConnected
+                        ? 'Select one of your GitHub repositories to add it directly for review.'
+                        : 'Connect a GitHub Personal Access Token to list and add your repositories directly.'}
+                    </p>
+                  </div>
+                  {githubConnected ? (
+                    <button
+                      type="button"
+                      onClick={() => void fetchRepos()}
+                      disabled={reposLoading}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      {reposLoading ? 'Refreshing...' : 'Refresh repos'}
+                    </button>
+                  ) : null}
+                </div>
+
+                {githubConnected ? (
+                  repos.length > 0 ? (
+                    <div className="mt-3 max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                      {repos.map((repo) => (
+                        <button
+                          key={repo.id}
+                          type="button"
+                          onClick={() => {
+                            setPrUrl(repo.htmlUrl);
+                            setSubmitError(null);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
+                            prUrl === repo.htmlUrl
+                              ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
+                              : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300'
+                          }`}
+                        >
+                          <span className="truncate font-medium">{repo.fullName}</span>
+                          <span className="ml-2 shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                            {repo.private ? 'Private' : 'Public'} &middot; {repo.defaultBranch}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-600">
+                      {reposLoading
+                        ? 'Loading repositories...'
+                        : 'No repositories found for this token.'}
+                    </p>
+                  )
+                ) : (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="password"
+                      value={connectToken}
+                      onChange={(e) => {
+                        setConnectToken(e.target.value);
+                      }}
+                      placeholder="ghp_... or github_pat_..."
+                      aria-label="GitHub Personal Access Token"
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleConnectGithub()}
+                      disabled={connectingGithub || connectToken.trim().length < 10}
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {connectingGithub ? 'Connecting...' : 'Connect GitHub'}
+                    </button>
+                  </div>
+                )}
+
+                {connectError ? (
+                  <p role="alert" className="mt-2 text-xs text-red-700">
+                    {connectError}
+                  </p>
+                ) : null}
+
+                <p className="mt-2 text-xs text-slate-500">
+                  You can also manage your encrypted token in{' '}
+                  <Link to="/settings" className="font-medium text-indigo-700 underline">
+                    Settings
+                  </Link>
+                  .
+                </p>
+              </div>
             </div>
           ) : (
             <div>

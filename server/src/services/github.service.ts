@@ -3,7 +3,11 @@ import { decryptSecret, encryptSecret } from '../lib/crypto.js';
 import type { DbClient } from '../lib/prisma.js';
 import { HttpError } from '../middleware/error.middleware.js';
 import { parseGitHubPrUrl } from '../agent/githubClient.js';
-import type { GitHubPrClient, GitHubReviewCommentInput } from '../agent/types.js';
+import type {
+  GitHubPrClient,
+  GitHubRepoSummary,
+  GitHubReviewCommentInput,
+} from '../agent/types.js';
 
 const REQUIRED_CLASSIC_SCOPES = new Set(['repo', 'public_repo']);
 
@@ -236,5 +240,41 @@ export class GitHubService {
       githubReviewUrl: ghResult.htmlUrl,
       postedFindingIds: targetIds,
     };
+  }
+
+  /**
+   * Lists repositories accessible via the user's encrypted GitHub token.
+   * Returns { connected: false, repos: [] } if the user has not connected a token yet.
+   */
+  async listConnectedRepos(
+    userId: string,
+  ): Promise<{ connected: boolean; repos: GitHubRepoSummary[] }> {
+    const credentials = await this.db.githubCredential.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+    });
+    const credential = credentials[0];
+
+    if (!credential) {
+      return { connected: false, repos: [] };
+    }
+
+    if (!this.githubClient.listUserRepos) {
+      return { connected: true, repos: [] };
+    }
+
+    const decryptedToken = decryptSecret(
+      {
+        encryptedToken: credential.encryptedToken,
+        iv: credential.iv,
+        authTag: credential.authTag,
+      },
+      this.env.ENCRYPTION_KEY,
+      userId,
+    );
+
+    const repos = await this.githubClient.listUserRepos(decryptedToken);
+    return { connected: true, repos };
   }
 }

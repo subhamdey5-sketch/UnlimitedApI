@@ -14,6 +14,7 @@ import type { DbClient } from '../lib/prisma.js';
 import type { DailyGeminiQuota } from '../lib/quota.js';
 import { redactSecrets, redactText } from './redactor.js';
 import { createReviewAgent } from './reviewAgent.js';
+import { parseGitHubTargetUrl } from './githubClient.js';
 import { createReviewTools } from './tools.js';
 import {
   MAX_LLM_CALLS_PER_RUN,
@@ -279,9 +280,13 @@ export async function executeReviewRun(
       sessionId: runId,
     });
 
+    const isRepoTarget =
+      sourceType === 'github_pr' && parseGitHubTargetUrl(sourceRef).kind === 'repo';
     const userPrompt =
       sourceType === 'github_pr'
-        ? `Review GitHub Pull Request: ${sourceRef}. Start with create_plan, then fetch_pr_diff, inspect the files, and propose verified findings.`
+        ? isRepoTarget
+          ? `Review GitHub Repository: ${sourceRef}. Start with create_plan, then call fetch_pr_diff with "${sourceRef}" to load repository files and check if there are any open pull requests, inspect the files, and propose verified findings.`
+          : `Review GitHub Pull Request: ${sourceRef}. Start with create_plan, then fetch_pr_diff, inspect the files, and propose verified findings.`
         : `Review the uploaded code files (${sourceRef}). Start with create_plan, inspect the files with read_file/search_code, and propose verified findings.`;
 
     for await (const event of runner.runAsync({

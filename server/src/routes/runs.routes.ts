@@ -1,7 +1,7 @@
 import type { BaseLlm } from '@google/adk';
 import { Router } from 'express';
 import { z } from 'zod';
-import { parseGitHubPrUrl } from '../agent/githubClient.js';
+import { parseGitHubTargetUrl } from '../agent/githubClient.js';
 import {
   executeReviewRun,
   type RunStreamManager,
@@ -106,13 +106,13 @@ export function createRunsRouter({
 
       if (body.sourceType === 'github_pr') {
         try {
-          sourceRef = parseGitHubPrUrl(body.prUrl).canonicalUrl;
+          sourceRef = parseGitHubTargetUrl(body.prUrl).canonicalUrl;
         } catch (err) {
           sendApiError(
             res,
             400,
             'VALIDATION_ERROR',
-            err instanceof Error ? err.message : 'Invalid GitHub PR URL.',
+            err instanceof Error ? err.message : 'Invalid GitHub URL.',
           );
           return;
         }

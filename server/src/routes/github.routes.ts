@@ -13,6 +13,21 @@ export function createGitHubRouter(githubService: GitHubService, jwtSecret: stri
   const router = Router();
   const requireAuth = createRequireAuth(jwtSecret);
 
+  router.get(
+    '/repos',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const userId = req.authUser?.id;
+      if (!userId) {
+        sendApiError(res, 401, 'UNAUTHORIZED', 'Authentication required');
+        return;
+      }
+
+      const result = await githubService.listConnectedRepos(userId);
+      res.status(200).json(result);
+    }),
+  );
+
   router.post(
     '/token',
     requireAuth,
